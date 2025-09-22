@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>TUYA_ACCESS_ID</key>
+	<string>x7cry3m4tytgepjs53cp</string>
+	<key>TUYA_ACCESS_KEY</key>
+	<string>e61ebe62488d42a58bb93447ce332848</string>
+	<key>TUYA_ENDPOINT</key>
+	<string>https://openapi.tuyaus.com</string>
+	<key>TUYA_UID</key>
+	<string>az17463158445451Yatd</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>NOTEBOOKRegular.otf</string>
+		<string>PLANK___.TTF</string>
+	</array>
+</dict>
+</plist>

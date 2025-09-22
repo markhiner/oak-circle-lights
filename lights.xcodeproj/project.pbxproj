@@ -6,6 +6,13 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		214313F92E80C291003B4FDD /* Hurricane-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 214313F82E80C291003B4FDD /* Hurricane-Regular.ttf */; };
+		214313FB2E80C2C1003B4FDD /* Heavitas.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 214313FA2E80C2C1003B4FDD /* Heavitas.ttf */; };
+		214314052E80C660003B4FDD /* Heavitas.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 214314042E80C660003B4FDD /* Heavitas.ttf */; };
+		214314072E80C697003B4FDD /* Hurricane-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 214314062E80C697003B4FDD /* Hurricane-Regular.ttf */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		21AF16642E7DCDAC00E09AF0 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -24,14 +31,31 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		214313F82E80C291003B4FDD /* Hurricane-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Hurricane-Regular.ttf"; sourceTree = "<group>"; };
+		214313FA2E80C2C1003B4FDD /* Heavitas.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Heavitas.ttf; sourceTree = "<group>"; };
+		214314042E80C660003B4FDD /* Heavitas.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Heavitas.ttf; sourceTree = "<group>"; };
+		214314062E80C697003B4FDD /* Hurricane-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Hurricane-Regular.ttf"; sourceTree = "<group>"; };
 		21AF16562E7DCDAB00E09AF0 /* lights.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = lights.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		21AF16632E7DCDAC00E09AF0 /* lightsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = lightsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		21AF166D2E7DCDAC00E09AF0 /* lightsUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = lightsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		2115D7832E7F1C3900A951F4 /* Exceptions for "lights" folder in "lights" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 21AF16552E7DCDAB00E09AF0 /* lights */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		21AF16582E7DCDAB00E09AF0 /* lights */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				2115D7832E7F1C3900A951F4 /* Exceptions for "lights" folder in "lights" target */,
+			);
 			path = lights;
 			sourceTree = "<group>";
 		};
@@ -75,6 +99,10 @@
 		21AF164D2E7DCDAB00E09AF0 = {
 			isa = PBXGroup;
 			children = (
+				214314042E80C660003B4FDD /* Heavitas.ttf */,
+				214313F82E80C291003B4FDD /* Hurricane-Regular.ttf */,
+				214313FA2E80C2C1003B4FDD /* Heavitas.ttf */,
+				214314062E80C697003B4FDD /* Hurricane-Regular.ttf */,
 				21AF16582E7DCDAB00E09AF0 /* lights */,
 				21AF16662E7DCDAC00E09AF0 /* lightsTests */,
 				21AF16702E7DCDAC00E09AF0 /* lightsUITests */,
@@ -212,6 +240,10 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				214313FB2E80C2C1003B4FDD /* Heavitas.ttf in Resources */,
+				214314072E80C697003B4FDD /* Hurricane-Regular.ttf in Resources */,
+				214313F92E80C291003B4FDD /* Hurricane-Regular.ttf in Resources */,
+				214314052E80C660003B4FDD /* Heavitas.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -400,6 +432,7 @@
 				DEVELOPMENT_TEAM = 9NKYNSRQQC;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = lights/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -432,6 +465,7 @@
 				DEVELOPMENT_TEAM = 9NKYNSRQQC;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = lights/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

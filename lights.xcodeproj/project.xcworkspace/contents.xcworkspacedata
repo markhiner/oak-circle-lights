@@ -4,4 +4,16 @@
    <FileRef
       location = "self:">
    </FileRef>
+   <FileRef
+      location = "group:ParlorView.swift">
+   </FileRef>
+   <FileRef
+      location = "group:RoomsView.swift">
+   </FileRef>
+   <FileRef
+      location = "group:ScenesView.swift">
+   </FileRef>
+   <FileRef
+      location = "group:LightsView.swift">
+   </FileRef>
 </Workspace>
