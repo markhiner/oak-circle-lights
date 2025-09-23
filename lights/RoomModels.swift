@@ -68,9 +68,8 @@ struct RoomInventory {
                 RoomLight(id: "UPSTAIRS_BATH", name: "Upstairs Bath", isGroup: false),
                 RoomLight(id: "EDISON", name: "Edison", isGroup: false),
                 RoomLight(id: "ANN_BEDROOM", name: "Ann Bedroom", isGroup: false),
-                RoomLight(id: "GROUP_MARK_BEDROOM", name: "Mark Bedroom", isGroup: true)
+                RoomLight(id: "GROUP_MARK_CEILING", name: "Mark Ceiling", isGroup: true)
             ]
         }
     }
 }
-

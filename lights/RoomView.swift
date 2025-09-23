@@ -12,6 +12,7 @@ struct RoomView: View {
     @AppStorage("isNightCached") private var isNightCached: Bool = false
     
     @State private var selectedLightForColor: RoomLight? = nil
+    @State private var showingLogSheet: Bool = false
     
     private let latitude: Double = 36.6854
     private let longitude: Double = -78.8976
@@ -31,7 +32,7 @@ struct RoomView: View {
             
             Spacer()
         }
-        .padding(.top, 18)
+        .padding(.top, 90)
         .foregroundStyle(.white)
         .background(
             Group {
@@ -57,6 +58,12 @@ struct RoomView: View {
             }
             .presentationDetents([.medium])
             .presentationBackground(.thinMaterial)
+        }
+        .sheet(isPresented: $showingLogSheet) {
+            LogSheetView()
+                .environmentObject(api)
+                .presentationDetents([.medium, .large])
+                .presentationBackground(.thinMaterial)
         }
         .task { await fetchSunTimesAndUpdateBackground() }
         .onAppear {
@@ -84,19 +91,63 @@ struct RoomView: View {
     
     @ViewBuilder
     private var headerView: some View {
-        Text(room.displayName)
-            .font(.custom("Heavitas", size: 30)) // +10 pts larger (was 30)
-            .foregroundColor(.accentYellow)
-            .padding(.top, 18) // lower the title by ~1/4" (~18pt)
-            .padding(.bottom, 2) // reduce spacing below title
-            .offset(y: 15)
-            .shadow(radius: 8)
+        HStack(alignment: .center, spacing: 12) {
+            Text(room.displayName)
+                .font(.custom("Heavitas", size: 30))
+                .foregroundColor(.accentYellow)
+                .shadow(radius: 8)
+
+            Spacer(minLength: 8)
+
+            // Refresh button (circular glass)
+            Button {
+                Task { await api.refreshDevices() }
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(Color.clear)
+                        .glassEffect(.regular.tint(.white.opacity(0.10)).interactive(), in: .circle)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    if api.busy {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .foregroundStyle(.white)
+                            .font(.system(size: 18, weight: .semibold))
+                    }
+                }
+                .frame(width: 38, height: 38)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Refresh Devices")
+
+            // Log button (circular glass)
+            Button {
+                showingLogSheet = true
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(Color.clear)
+                        .glassEffect(.regular.tint(.white.opacity(0.10)).interactive(), in: .circle)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    Image(systemName: "text.justify")
+                        .foregroundStyle(.white)
+                        .font(.system(size: 18, weight: .semibold))
+                }
+                .frame(width: 38, height: 38)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Show Log")
+        }
+        .padding(.horizontal)
+        .padding(.top, 8)
+        .padding(.bottom, 2)
     }
     
     @ViewBuilder
     private var sceneControls: some View {
         VStack(alignment: .leading, spacing: 4) {
-            // Removed "Room Control" header as per instructions
             ZStack {
                 // Background container with subtle stroke, shadow, and restored glass effect
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -113,15 +164,15 @@ struct RoomView: View {
                     // Invisible layout to compute positions
                     ForEach(["max","min","mid","mood","off"], id: \.self) { id in
                         Color.clear
-                            .frame(width: 48, height: 40)
+                            .frame(width: 64, height: 64)
                             .overlay(
                                 Group {
                                     if activeScene == id {
                                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .fill(Color.white.opacity(0.008))
+                                            .fill(Color.accentColor.opacity(0.4))
                                             .overlay(
                                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                                                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 2)
                                             )
                                             .transition(.opacity)
                                     }
@@ -193,12 +244,12 @@ struct RoomView: View {
                     ZStack {
                         Circle()
                             .fill(Color.clear)
-                            .glassEffect(.regular.tint(light.isOn.wrappedValue ? .yellow.opacity(0.22) : .white.opacity(0.10)).interactive(), in: .circle)
+                            .glassEffect(.regular.tint(light.isOn.wrappedValue ? .accentColor.opacity(0.9) : .white.opacity(0.10)).interactive(), in: .circle)
                             .overlay(
                                 Circle().strokeBorder(light.isOn.wrappedValue ? Color.yellow.opacity(0.55) : Color.white.opacity(0.14), lineWidth: light.isOn.wrappedValue ? 1.5 : 1)
                             )
                         Image(systemName: light.isOn.wrappedValue ? "lightbulb.max.fill" : "lightbulb")
-                            .foregroundStyle(light.isOn.wrappedValue ? .yellow : .white)
+                            .foregroundStyle(light.isOn.wrappedValue ? .accentYellow : .white)
                             .font(.system(size: 18, weight: .semibold))
                     }
                     .frame(width: 38, height: 38)
@@ -263,11 +314,12 @@ struct RoomView: View {
                 Text(title)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.9))
+                    .offset(y: -7)
             }
             .frame(width: 64, height: 64)
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(activeScene == sceneID ? 0.24 : 0.12), lineWidth: activeScene == sceneID ? 1.5 : 1)
+                    .strokeBorder(Color.white.opacity(activeScene == sceneID ? 0.24 : 0.12), lineWidth: activeScene == sceneID ? 2 : 1.5)
             )
         }
         .buttonStyle(.plain)
@@ -581,3 +633,40 @@ extension View {
         )
     }
 }
+
+struct LogSheetView: View {
+    @EnvironmentObject var api: TuyaService
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(api.log.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.system(.footnote, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                    }
+                }
+                .padding()
+            }
+            .background(Color.black.opacity(0.6))
+            .navigationTitle("Log")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Done") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .destructive) {
+                        api.log.removeAll()
+                    } label: {
+                        Text("Clear")
+                    }
+                }
+            }
+        }
+    }
+}
+

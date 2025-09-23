@@ -394,6 +394,35 @@ final class TuyaService: ObservableObject {
             if let id = parlorIDs["Parlor Reading"] { return [id] } else { return [] }
         case "TABLE_PLACEHOLDER":
             if let id = parlorIDs["Parlor Table"] { return [id] } else { return [] }
+
+        case "HALL_STRIP":
+            return ["eb08448f96eb40caa0srtm"]
+        case "HALL_TALL":
+            return ["ebd80cf5b341344e14czun"]
+        case "FRONT_PORCH":
+            return ["eb4b9f0f9364cfd2d5fe2u"]
+        case "HALL_CEILING":
+            return ["eb4fb802ef18e4906b9hhu"]
+
+        case "LIB_TABLE":
+            return ["eb7110d37254bbb878fqhe"]
+        case "LIBRARY_MAIN":
+            return ["ebaa75464f480b41a4kwzm"]
+
+        case "UPSTAIRS_BATH":
+            return ["eb27a68a2280ad00feowyx"]
+        case "EDISON":
+            return ["eb71156455ed9e3ae6a56m"]
+        case "ANN_BEDROOM":
+            return ["ebc19a317ff6c726a3hzzz"]
+
+        case "GROUP_MARK_CEILING":
+            return [
+                "eb769d0d341f66fd97ec6d", // Mark Ceiling (desk/door)
+                "ebbd0f17a205687e34jlso", // Mark Ceiling (bed/window)
+                "ebdaa37c3178e40fdfbzfe", // Bed (bed/window)
+                "eb87651f8a853730cdcthb"  // Mark Ceiling (bed/door)
+            ]
         default:
             return [groupedId]
         }
@@ -573,15 +602,6 @@ struct ContentView: View {
             NavigationStack {
                 RoomView(room: .parlor)
                     .environmentObject(api)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button {
-                                Task { await api.refreshDevices() }
-                            } label: {
-                                if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
-                            }
-                        }
-                    }
                     .safeAreaInset(edge: .top) {
                         Color.clear.frame(height: 54)
                     }
@@ -591,15 +611,6 @@ struct ContentView: View {
             NavigationStack {
                 RoomView(room: .hall)
                     .environmentObject(api)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button {
-                                Task { await api.refreshDevices() }
-                            } label: {
-                                if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
-                            }
-                        }
-                    }
                     .safeAreaInset(edge: .top) {
                         Color.clear.frame(height: 54)
                     }
@@ -609,15 +620,6 @@ struct ContentView: View {
             NavigationStack {
                 RoomView(room: .library)
                     .environmentObject(api)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button {
-                                Task { await api.refreshDevices() }
-                            } label: {
-                                if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
-                            }
-                        }
-                    }
                     .safeAreaInset(edge: .top) {
                         Color.clear.frame(height: 54)
                     }
@@ -627,15 +629,6 @@ struct ContentView: View {
             NavigationStack {
                 RoomView(room: .upstairs)
                     .environmentObject(api)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button {
-                                Task { await api.refreshDevices() }
-                            } label: {
-                                if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
-                            }
-                        }
-                    }
                     .safeAreaInset(edge: .top) {
                         Color.clear.frame(height: 54)
                     }
