@@ -183,6 +183,9 @@ final class TuyaService: ObservableObject {
         return Int(round(Double(clamped - KMIN) / Double(KMAX - KMIN) * 1000.0))
     }
     private func pctTo1000(_ p: Int) -> Int { max(0, min(1000, Int(round(Double(p) * 10.0)))) }
+    
+    // Added helper to convert 0-1000 brightness to percent 0-100
+    private func pctFrom1000(_ v: Int) -> Int { max(0, min(100, Int(round(Double(v) / 10.0)))) }
 
     func setWhite(_ deviceId: String, kelvin: Int, brightnessPct: Int) async {
         let name = self.devices.first(where: { $0.id == deviceId })?.name ?? deviceId
@@ -387,31 +390,97 @@ final class TuyaService: ObservableObject {
             return devices.filter { ceilingNames.contains($0.name) }.map(\.id)
         case "GROUP_PARLOR_TALL":
             return devices.filter { tallNames.contains($0.name) }.map(\.id)
+        case "READING_PLACEHOLDER":
+            if let id = parlorIDs["Parlor Reading"] { return [id] } else { return [] }
+        case "TABLE_PLACEHOLDER":
+            if let id = parlorIDs["Parlor Table"] { return [id] } else { return [] }
         default:
             return [groupedId]
         }
     }
 
     func applyPreset(groupOrDeviceId id: String, preset: String) async {
-        if id == "GROUP_PARLOR_CEILING" || id == "GROUP_PARLOR_TALL" {
-            let idsToApply = ids(for: id)
-            await withTaskGroup(of: Void.self) { group in
-                for did in idsToApply {
-                    group.addTask {
-                        await self.applyPreset(groupOrDeviceId: did, preset: preset)
+        let idsToApply = ids(for: id)
+        await withTaskGroup(of: Void.self) { group in
+            for did in idsToApply {
+                group.addTask {
+                    switch preset {
+                    case "max":
+                        await self.setWhite(did, kelvin: 5500, brightnessPct: 100)
+                    case "min":
+                        await self.setWhite(did, kelvin: 4300, brightnessPct: 55)
+                    case "mid":
+                        await self.setWhite(did, kelvin: 3000, brightnessPct: 20)
+                    case "off":
+                        await self.setOff(did)
+                    default:
+                        break
                     }
                 }
             }
-        } else {
+        }
+    }
+
+    // Added new function for precise Parlor presets
+    func runParlorPreset(_ preset: String) async {
+        await ensureDevicesIfEmpty()
+
+        // Convenience to fetch device IDs safely
+        func id(_ name: String) -> String? { parlorIDs[name] }
+
+        // Launch commands in parallel per device
+        await withTaskGroup(of: Void.self) { group in
             switch preset {
-            case "max":
-                await setWhite(id, kelvin: 5500, brightnessPct: 100)
-            case "min":
-                await setWhite(id, kelvin: 4300, brightnessPct: 55)
-            case "mid":
-                await setWhite(id, kelvin: 3000, brightnessPct: 20)
+            case "mid": // Low (per user's mapping)
+                if let did = id("Parlor spot") { group.addTask { await self.setColour(did, h: 223, s: 506, v: 1000) } }
+                if let did = id("Parlor Tall") { group.addTask { await self.setWhite(did, kelvin: 3483, brightnessPct: self.pctFrom1000(254)) } }
+                if let did = id("Parlor Ceiling 2") { group.addTask { await self.setWhite(did, kelvin: 3498, brightnessPct: self.pctFrom1000(100)) } }
+                if let did = id("Parlor Ceiling 4") { group.addTask { await self.setWhite(did, kelvin: 3498, brightnessPct: self.pctFrom1000(100)) } }
+                if let did = id("Parlor Tall 2") { group.addTask { await self.setColour(did, h: 238, s: 320, v: 1000) } }
+                if let did = id("Parlor Ceiling 3") { group.addTask { await self.setWhite(did, kelvin: 3498, brightnessPct: self.pctFrom1000(100)) } }
+                if let did = id("Parlor Ceiling 5") { group.addTask { await self.setWhite(did, kelvin: 3498, brightnessPct: self.pctFrom1000(100)) } }
+                if let did = id("Parlor Reading") { group.addTask { await self.setWhite(did, kelvin: 4182, brightnessPct: self.pctFrom1000(499)) } }
+                if let did = id("Parlor Table") { group.addTask { await self.setWhite(did, kelvin: 4182, brightnessPct: self.pctFrom1000(500)) } }
+                if let did = id("Parlor Ceiling 1") { group.addTask { await self.setWhite(did, kelvin: 5816, brightnessPct: self.pctFrom1000(500)) } }
+
+            case "max": // High
+                if let did = id("Parlor spot") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
+                if let did = id("Parlor Tall") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
+                if let did = id("Parlor Ceiling 2") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
+                if let did = id("Parlor Ceiling 4") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
+                if let did = id("Parlor Tall 2") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
+                if let did = id("Parlor Ceiling 3") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
+                if let did = id("Parlor Ceiling 5") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
+                if let did = id("Parlor Reading") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
+                if let did = id("Parlor Table") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
+                if let did = id("Parlor Ceiling 1") { group.addTask { await self.setWhite(did, kelvin: 5816, brightnessPct: self.pctFrom1000(500)) } }
+
+            case "min": // Medium
+                if let did = id("Parlor spot") { group.addTask { await self.setColour(did, h: 219, s: 393, v: 1000) } }
+                if let did = id("Parlor Tall") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(300)) } }
+                if let did = id("Parlor Ceiling 2") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(250)) } }
+                if let did = id("Parlor Ceiling 4") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(250)) } }
+                if let did = id("Parlor Tall 2") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(300)) } }
+                if let did = id("Parlor Ceiling 3") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(250)) } }
+                if let did = id("Parlor Ceiling 5") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(250)) } }
+                if let did = id("Parlor Reading") { group.addTask { await self.setWhite(did, kelvin: 4258, brightnessPct: self.pctFrom1000(1000)) } }
+                if let did = id("Parlor Table") { group.addTask { await self.setWhite(did, kelvin: 4220, brightnessPct: self.pctFrom1000(1000)) } }
+                if let did = id("Parlor Ceiling 1") { group.addTask { await self.setWhite(did, kelvin: 5816, brightnessPct: self.pctFrom1000(500)) } }
+
+            case "mood": // New Mood preset
+                if let did = id("Parlor spot") { group.addTask { await self.setColour(did, h: 245, s: 400, v: 1000) } }
+                if let did = id("Parlor Tall") { group.addTask { await self.setColour(did, h: 32, s: 550, v: 550) } }
+                if let did = id("Parlor Ceiling 2") { group.addTask { await self.setColour(did, h: 241, s: 500, v: 1000) } }
+                if let did = id("Parlor Ceiling 4") { group.addTask { await self.setColour(did, h: 241, s: 500, v: 1000) } }
+                if let did = id("Parlor Tall 2") { group.addTask { await self.setColour(did, h: 40, s: 550, v: 550) } }
+                if let did = id("Parlor Ceiling 3") { group.addTask { await self.setColour(did, h: 36, s: 350, v: 350) } }
+                if let did = id("Parlor Ceiling 5") { group.addTask { await self.setColour(did, h: 248, s: 500, v: 1000) } }
+                if let did = id("Parlor Reading") { group.addTask { await self.setColour(did, h: 245, s: 400, v: 1000) } }
+                if let did = id("Parlor Table") { group.addTask { await self.setColour(did, h: 252, s: 400, v: 1000) } }
+                if let did = id("Parlor Ceiling 1") { group.addTask { await self.setWhite(did, kelvin: 5816, brightnessPct: self.pctFrom1000(500)) } }
+
             case "off":
-                await setOff(id)
+                for (_, did) in parlorIDs { group.addTask { await self.setOff(did) } }
             default:
                 break
             }
@@ -498,7 +567,6 @@ struct DarkToggleButtonStyle: ButtonStyle {
 // MARK: - UI
 struct ContentView: View {
     @StateObject private var api = TuyaService()
-    @State private var showLogSheet: Bool = false
 
     var body: some View {
         TabView {
@@ -512,22 +580,6 @@ struct ContentView: View {
                             } label: {
                                 if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
                             }
-                        }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button {
-                                showLogSheet = true
-                            } label: {
-                                ZStack {
-                                    Circle()
-                                        .fill(Color(.sRGB, red: 55/255, green: 65/255, blue: 81/255, opacity: 1))
-                                    Image(systemName: "text.justify.leading")
-                                        .foregroundStyle(.white)
-                                        .font(.system(size: 14, weight: .semibold))
-                                }
-                                .frame(width: 32, height: 32)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Show Logs")
                         }
                     }
                     .safeAreaInset(edge: .top) {
@@ -547,22 +599,6 @@ struct ContentView: View {
                                 if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
                             }
                         }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button {
-                                showLogSheet = true
-                            } label: {
-                                ZStack {
-                                    Circle()
-                                        .fill(Color(.sRGB, red: 55/255, green: 65/255, blue: 81/255, opacity: 1))
-                                    Image(systemName: "text.justify.leading")
-                                        .foregroundStyle(.white)
-                                        .font(.system(size: 14, weight: .semibold))
-                                }
-                                .frame(width: 32, height: 32)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Show Logs")
-                        }
                     }
                     .safeAreaInset(edge: .top) {
                         Color.clear.frame(height: 54)
@@ -580,22 +616,6 @@ struct ContentView: View {
                             } label: {
                                 if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
                             }
-                        }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button {
-                                showLogSheet = true
-                            } label: {
-                                ZStack {
-                                    Circle()
-                                        .fill(Color(.sRGB, red: 55/255, green: 65/255, blue: 81/255, opacity: 1))
-                                    Image(systemName: "text.justify.leading")
-                                        .foregroundStyle(.white)
-                                        .font(.system(size: 14, weight: .semibold))
-                                }
-                                .frame(width: 32, height: 32)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Show Logs")
                         }
                     }
                     .safeAreaInset(edge: .top) {
@@ -615,22 +635,6 @@ struct ContentView: View {
                                 if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
                             }
                         }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button {
-                                showLogSheet = true
-                            } label: {
-                                ZStack {
-                                    Circle()
-                                        .fill(Color(.sRGB, red: 55/255, green: 65/255, blue: 81/255, opacity: 1))
-                                    Image(systemName: "text.justify.leading")
-                                        .foregroundStyle(.white)
-                                        .font(.system(size: 14, weight: .semibold))
-                                }
-                                .frame(width: 32, height: 32)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Show Logs")
-                        }
                     }
                     .safeAreaInset(edge: .top) {
                         Color.clear.frame(height: 54)
@@ -641,10 +645,6 @@ struct ContentView: View {
         .foregroundStyle(AppTextColor)
         .background(Color(.sRGB, red: 28/255, green: 33/255, blue: 41/255, opacity: 0.12))
         .tint(AppTextColor)
-        .sheet(isPresented: $showLogSheet) {
-            TuyaLogView()
-                .environmentObject(api)
-        }
         .task { await api.refreshDevices() }
     }
 }
@@ -780,29 +780,5 @@ struct ColorEditorView: View {
 struct TuyaScenesApp: App {
     var body: some Scene {
         WindowGroup { ContentView() }
-    }
-}
-
-struct TuyaLogView: View {
-    @EnvironmentObject var api: TuyaService
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List(api.log.indices.reversed(), id: \.self) { idx in
-                Text(api.log[idx])
-                    .font(.system(.footnote, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-            .navigationTitle("Logs")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(action: { dismiss() }) {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel("Close")
-                }
-            }
-        }
     }
 }

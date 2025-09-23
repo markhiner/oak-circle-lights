@@ -63,7 +63,7 @@ struct RoomView: View {
             self.isNight = self.isNightCached
             Task {
                 // Map visible lights to real device IDs (expand groups)
-                let ids = lights.flatMap { $0.isGroup ? api.ids(for: $0.id) : [$0.id] }
+                let ids = lights.flatMap { api.ids(for: $0.id) }
                 let states = await api.fetchInitialOnStates(for: ids)
                 // For a group, consider it on if any member is on
                 await MainActor.run {
@@ -109,11 +109,11 @@ struct RoomView: View {
                     .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 4)
 
                 // Active pill highlight inside the container
-                HStack(spacing: 16) {
+                HStack(spacing: 12) {
                     // Invisible layout to compute positions
-                    ForEach(["max","min","mid","off"], id: \.self) { id in
+                    ForEach(["max","min","mid","mood","off"], id: \.self) { id in
                         Color.clear
-                            .frame(width: 56, height: 44)
+                            .frame(width: 48, height: 40)
                             .overlay(
                                 Group {
                                     if activeScene == id {
@@ -132,15 +132,16 @@ struct RoomView: View {
                 .padding(.horizontal, 12)
 
                 // Actual row of buttons
-                HStack(spacing: 18) {
+                HStack(spacing: 12) {
                     labeledSceneButton(title: "High", systemName: "lightbulb.max", sceneID: "max")
                     labeledSceneButton(title: "Medium", systemName: "lightbulb.min", sceneID: "min")
                     labeledSceneButton(title: "Low", systemName: "lightbulb", sceneID: "mid")
+                    labeledSceneButton(title: "Mood", systemName: "face.smiling", sceneID: "mood")
                     labeledSceneButton(title: "Off", systemName: "lightbulb.slash", sceneID: "off")
                 }
                 .padding(.horizontal, 16)
             }
-            .frame(height: 84)
+            .frame(height: 76)
             .padding(.horizontal)
         }
     }
@@ -181,10 +182,10 @@ struct RoomView: View {
                     Task {
                         if light.isOn.wrappedValue {
                             let kelvin = ColorTemperatureCalculator.kelvin(now: Date(), sunrise: sunrise, sunset: sunset)
-                            let ids = isGroup(light.wrappedValue.id) ? api.ids(for: light.wrappedValue.id) : [light.wrappedValue.id]
+                            let ids = api.ids(for: light.wrappedValue.id)
                             for id in ids { await api.setWhite(id, kelvin: kelvin, brightnessPct: brightnessPct(light.brightness.wrappedValue)) }
                         } else {
-                            let ids = isGroup(light.wrappedValue.id) ? api.ids(for: light.wrappedValue.id) : [light.wrappedValue.id]
+                            let ids = api.ids(for: light.wrappedValue.id)
                             for id in ids { await api.setOff(id) }
                         }
                     }
@@ -236,7 +237,7 @@ struct RoomView: View {
                     if light.isOn.wrappedValue {
                         Task {
                             let kelvin = ColorTemperatureCalculator.kelvin(now: Date(), sunrise: sunrise, sunset: sunset)
-                            let ids = isGroup(light.wrappedValue.id) ? api.ids(for: light.wrappedValue.id) : [light.wrappedValue.id]
+                            let ids = api.ids(for: light.wrappedValue.id)
                             for id in ids {
                                 await api.setWhite(id, kelvin: kelvin, brightnessPct: brightnessPct(light.brightness.wrappedValue))
                             }
@@ -257,15 +258,15 @@ struct RoomView: View {
                 Image(systemName: systemName)
                     .symbolVariant(.fill)
                     .foregroundStyle(activeScene == sceneID ? .yellow : .white)
-                    .font(.system(size: 22, weight: .semibold))
-                    .frame(width: 60, height: 50)
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 52, height: 42)
                 Text(title)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.9))
             }
-            .frame(width: 80, height: 78)
+            .frame(width: 64, height: 64)
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Color.white.opacity(activeScene == sceneID ? 0.24 : 0.12), lineWidth: activeScene == sceneID ? 1.5 : 1)
             )
         }
@@ -273,6 +274,10 @@ struct RoomView: View {
     }
     
     func applyScene(_ preset: String) async {
+        if room == .parlor, ["max","min","mid","off","mood"].contains(preset) {
+            await api.runParlorPreset(preset)
+            return
+        }
         for light in lights {
             await api.applyPreset(groupOrDeviceId: light.id, preset: preset)
         }
@@ -280,7 +285,7 @@ struct RoomView: View {
     
     func applyColor(h: Int, s: Int) async {
         guard let id = selectedLightForColor?.id else { return }
-        let ids = isGroup(id) ? api.ids(for: id) : [id]
+        let ids = api.ids(for: id)
         await withTaskGroup(of: Void.self) { group in
             for did in ids { group.addTask { await api.setColour(did, h: h, s: s, v: 1000) } }
         }
