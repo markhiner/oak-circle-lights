@@ -2,10 +2,6 @@ import Foundation
 
 struct ColorTemperatureCalculator {
     static func kelvin(now: Date = .now, sunrise: Date, sunset: Date) -> Int {
-        return kelvin(now: now, sunrise: sunrise, sunset: sunset)
-    }
-
-    static func kelvin(now: Date, sunrise: Date, sunset: Date) -> Int {
         // Handle edge case where sunrise > sunset (polar regions)
         guard sunrise <= sunset else {
             // Clamp to 4500 for daytime (between sunrise and sunset) and 3700 for night as fallback

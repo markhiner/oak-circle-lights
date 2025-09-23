@@ -223,6 +223,9 @@
 			);
 			mainGroup = 21AF164D2E7DCDAB00E09AF0;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				21B97E102E8109D1003B07C6 /* XCRemoteSwiftPackageReference "liquid-glass" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 21AF16572E7DCDAB00E09AF0 /* Products */;
 			projectDirPath = "";
@@ -612,6 +615,17 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		21B97E102E8109D1003B07C6 /* XCRemoteSwiftPackageReference "liquid-glass" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/JulianWindeck/liquid-glass.git";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
 	};
 	rootObject = 21AF164E2E7DCDAB00E09AF0 /* Project object */;
 }

@@ -2,6 +2,8 @@ import SwiftUI
 import Combine
 import CryptoKit
 
+private let AppTextColor = Color(.sRGB, red: 134.0/255.0, green: 178.0/255.0, blue: 88.0/255.0, opacity: 1)
+
 // MARK: - Secrets (read from Info.plist)
 enum AppSecrets {
     // Add these keys to your target’s Info.plist:
@@ -30,7 +32,8 @@ enum SceneKind: String, CaseIterable, Identifiable {
 final class TuyaService: ObservableObject {
     @Published var devices: [TuyaDevice] = []
     @Published var busy: Bool = false
-    @Published var log: [String] = []
+    @Published var log: [String] = [] { didSet { if verbose, let last = log.last { print(last) } } }
+    @Published var verbose: Bool = true
 
     private var accessToken: String?
 
@@ -47,6 +50,13 @@ final class TuyaService: ObservableObject {
     private func stringToSign(method: String, pathWithQuery: String, body: Data?) -> String {
         "\(method.uppercased())\n\(sha256Hex(body ?? Data()))\n\n\(pathWithQuery)"
     }
+
+    private func preview(_ data: Data, limit: Int = 400) -> String {
+        if data.isEmpty { return "<empty>" }
+        let s = String(data: data.prefix(limit), encoding: .utf8) ?? "<non-utf8>"
+        return s
+    }
+
     private func headers(method: String, path: String, body: Data?) -> [String:String] {
         let t = String(Int(Date().timeIntervalSince1970 * 1000))
         let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "")
@@ -64,13 +74,25 @@ final class TuyaService: ObservableObject {
     private func request<T:Decodable>(_ method: String, _ path: String, body: Data? = nil, as: T.Type) async throws -> T {
         guard let url = URL(string: AppSecrets.endpoint + path) else { throw URLError(.badURL) }
         var r = URLRequest(url: url, timeoutInterval: 15)
-        r.httpMethod = method; r.httpBody = body
+        r.httpMethod = method
+        r.httpBody = body
         headers(method: method, path: path, body: body).forEach { r.addValue($1, forHTTPHeaderField: $0) }
+
+        if verbose {
+            let bodyPreview = body.map { preview($0, limit: 300) } ?? "<no body>"
+            self.log.append("➡️ \(method) \(path)\n\(bodyPreview)")
+        }
+
         let (data, resp) = try await URLSession.shared.data(for: r)
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? -1
+
+        if verbose {
+            self.log.append("⬅️ \(method) \(path) [\(status)] \(data.count)B\n\(preview(data))")
+        }
+
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let dump = String(data: data, encoding: .utf8) ?? ""
-            throw NSError(domain: "TuyaHTTP", code: (resp as? HTTPURLResponse)?.statusCode ?? -1,
-                          userInfo: [NSLocalizedDescriptionKey: dump])
+            throw NSError(domain: "TuyaHTTP", code: status, userInfo: [NSLocalizedDescriptionKey: dump])
         }
         return try JSONDecoder().decode(T.self, from: data)
     }
@@ -86,6 +108,7 @@ final class TuyaService: ObservableObject {
             throw NSError(domain: "Tuya", code: 1, userInfo: [NSLocalizedDescriptionKey: resp.msg ?? "Token error"])
         }
         accessToken = tok
+        if verbose { self.log.append("🔐 Tuya token acquired") }
         return tok
     }
 
@@ -132,11 +155,11 @@ final class TuyaService: ObservableObject {
                 throw NSError(domain: "Tuya", code: 2, userInfo: [NSLocalizedDescriptionKey: resp.msg ?? "List devices failed"])
             }
             let mapped = items.map { TuyaDevice(id: $0.id, name: $0.name, category: $0.category, online: $0.online ?? false) }
+            let total = mapped.count
             // only lights: dj (bulb), dd (strip)
-            self.devices = mapped
-                .filter { ["dj","dd"].contains($0.category) }
-                .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-            self.log.append("🟢 \(devices.count) Lights Online")
+            let lights = mapped.filter { ["dj","dd"].contains($0.category) }
+            self.devices = lights.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            self.log.append("🟢 \(lights.count)/\(total) Lights Online")
         } catch {
             self.log.append("❌ \(error.localizedDescription)")
         }
@@ -162,6 +185,7 @@ final class TuyaService: ObservableObject {
     private func pctTo1000(_ p: Int) -> Int { max(0, min(1000, Int(round(Double(p) * 10.0)))) }
 
     func setWhite(_ deviceId: String, kelvin: Int, brightnessPct: Int) async {
+        let name = self.devices.first(where: { $0.id == deviceId })?.name ?? deviceId
         do {
             try await postCommands(deviceId, commands: [
                 ["code": "switch_led", "value": true],
@@ -170,11 +194,31 @@ final class TuyaService: ObservableObject {
                 ["code": "temp_value_v2",   "value": kelvinToTempValue(kelvin)]
             ])
             let level: String = (brightnessPct >= 80) ? "High" : (brightnessPct >= 40) ? "Medium" : (brightnessPct > 0) ? "Dim" : "Off"
-            let name = self.devices.first(where: { $0.id == deviceId })?.name ?? deviceId
             self.log.append("✅ \(name) On: \(level)")
         } catch {
-            let name = self.devices.first(where: { $0.id == deviceId })?.name ?? deviceId
-            self.log.append("❌ \(name) is offline")
+            if verbose { self.log.append("⚠️ \(name) v2 DPs failed, trying legacy codes...") }
+            do {
+                try await postCommands(deviceId, commands: [
+                    ["code": "switch_led", "value": true],
+                    ["code": "work_mode",  "value": "white"],
+                    ["code": "bright_value", "value": max(0, min(1000, pctTo1000(brightnessPct)))],
+                    ["code": "temp_value",   "value": kelvinToTempValue(kelvin)]
+                ])
+                self.log.append("✅ \(name) On (legacy)")
+            } catch {
+                if verbose { self.log.append("⚠️ \(name) legacy with switch_led failed, trying 'switch'...") }
+                do {
+                    try await postCommands(deviceId, commands: [
+                        ["code": "switch", "value": true],
+                        ["code": "work_mode",  "value": "white"],
+                        ["code": "bright_value", "value": max(0, min(1000, pctTo1000(brightnessPct)))],
+                        ["code": "temp_value",   "value": kelvinToTempValue(kelvin)]
+                    ])
+                    self.log.append("✅ \(name) On (switch)")
+                } catch {
+                    self.log.append("❌ \(name) is offline")
+                }
+            }
         }
     }
 
@@ -195,6 +239,7 @@ final class TuyaService: ObservableObject {
             let name = self.devices.first(where: { $0.id == deviceId })?.name ?? deviceId
             self.log.append("✅ \(name) Color set")
         } catch {
+            if verbose { self.log.append("⚠️ Colour failed with 'colour_data_v2', trying 'color_data_v2'...") }
             do {
                 try await postCommands(deviceId, commands: [
                     ["code": "switch_led", "value": true],
@@ -215,14 +260,71 @@ final class TuyaService: ObservableObject {
     }
 
     func setOff(_ deviceId: String) async {
+        let name = self.devices.first(where: { $0.id == deviceId })?.name ?? deviceId
         do {
             try await postCommands(deviceId, commands: [ ["code": "switch_led", "value": false] ])
-            let name = self.devices.first(where: { $0.id == deviceId })?.name ?? deviceId
             self.log.append("✅ \(name) Off")
         } catch {
-            let name = self.devices.first(where: { $0.id == deviceId })?.name ?? deviceId
-            self.log.append("❌ \(name) is offline")
+            if verbose { self.log.append("⚠️ \(name) switch_led failed, trying 'switch'...") }
+            do {
+                try await postCommands(deviceId, commands: [ ["code": "switch", "value": false] ])
+                self.log.append("✅ \(name) Off")
+            } catch {
+                self.log.append("❌ \(name) is offline")
+            }
         }
+    }
+
+    // MARK: Status
+    struct DeviceStatusResp: Decodable {
+        let success: Bool
+        let result: [StatusItem]?
+        let msg: String?
+    }
+    struct StatusItem: Decodable {
+        let code: String
+        let valueBool: Bool?
+        enum CodingKeys: String, CodingKey { case code, value }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            code = try c.decode(String.self, forKey: .code)
+            if let b = try? c.decode(Bool.self, forKey: .value) {
+                valueBool = b
+            } else {
+                valueBool = nil
+            }
+        }
+    }
+
+    /// Fetches the `switch_led` state for a single device. Returns true/false if known, or nil on failure.
+    func fetchSwitchState(for deviceId: String) async -> Bool? {
+        do {
+            try await ensureToken()
+            let resp = try await request("GET", "/v1.0/devices/\(deviceId)/status", as: DeviceStatusResp.self)
+            guard resp.success, let list = resp.result else { return nil }
+            if let s = list.first(where: { $0.code == "switch_led" || $0.code == "switch" }) {
+                return s.valueBool
+            }
+        } catch {
+            #if DEBUG
+            print("[TuyaService] fetchSwitchState error for \(deviceId): \(error)")
+            #endif
+        }
+        return nil
+    }
+
+    /// Concurrently fetches on/off states for a set of device IDs.
+    func fetchInitialOnStates(for ids: [String]) async -> [String: Bool] {
+        var result: [String: Bool] = [:]
+        await withTaskGroup(of: (String, Bool?).self) { group in
+            for id in ids {
+                group.addTask { (id, await self.fetchSwitchState(for: id)) }
+            }
+            for await (id, state) in group {
+                if let s = state { result[id] = s }
+            }
+        }
+        return result
     }
 
     // MARK: Parlor scenes (by name→id)
@@ -372,6 +474,7 @@ struct DarkToggleButtonStyle: ButtonStyle {
     var active: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
+        // We animate the visual changes when `active` toggles, and add a light spring scale.
         configuration.label
             .symbolVariant(active ? .fill : .none)
             .symbolRenderingMode(.monochrome)
@@ -381,13 +484,21 @@ struct DarkToggleButtonStyle: ButtonStyle {
             .padding(8)
             .background(Color(.sRGB, red: 55/255, green: 65/255, blue: 81/255, opacity: 1))
             .clipShape(RoundedRectangle(cornerRadius: 8))
-            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            // Pressed feedback
+            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+            // Add a springy pop when the active state changes, similar to tab bar selection
+            .animation(.interpolatingSpring(stiffness: 280, damping: 22), value: active)
+            // Also animate color/weight transitions for a cohesive feel
+            .animation(.easeInOut(duration: 0.18), value: configuration.isPressed)
+            // Provide subtle haptic on state change (iOS 17+)
+            .sensoryFeedback(.selection, trigger: active)
     }
 }
 
 // MARK: - UI
 struct ContentView: View {
     @StateObject private var api = TuyaService()
+    @State private var showLogSheet: Bool = false
 
     var body: some View {
         TabView {
@@ -395,11 +506,6 @@ struct ContentView: View {
                 RoomView(room: .parlor)
                     .environmentObject(api)
                     .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            Text("OAK CIRCLE")
-                                .font(.custom("PlanetKosmos", size: 40))
-                                .foregroundStyle(.white)
-                        }
                         ToolbarItem(placement: .topBarTrailing) {
                             Button {
                                 Task { await api.refreshDevices() }
@@ -407,6 +513,25 @@ struct ContentView: View {
                                 if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
                             }
                         }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                showLogSheet = true
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color(.sRGB, red: 55/255, green: 65/255, blue: 81/255, opacity: 1))
+                                    Image(systemName: "text.justify.leading")
+                                        .foregroundStyle(.white)
+                                        .font(.system(size: 14, weight: .semibold))
+                                }
+                                .frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Show Logs")
+                        }
+                    }
+                    .safeAreaInset(edge: .top) {
+                        Color.clear.frame(height: 54)
                     }
             }
             .tabItem { Label("Parlor", systemImage: "sofa.fill") }
@@ -415,11 +540,6 @@ struct ContentView: View {
                 RoomView(room: .hall)
                     .environmentObject(api)
                     .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            Text("OAK CIRCLE")
-                                .font(.custom("PlanetKosmos", size: 40))
-                                .foregroundStyle(.white)
-                        }
                         ToolbarItem(placement: .topBarTrailing) {
                             Button {
                                 Task { await api.refreshDevices() }
@@ -427,6 +547,25 @@ struct ContentView: View {
                                 if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
                             }
                         }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                showLogSheet = true
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color(.sRGB, red: 55/255, green: 65/255, blue: 81/255, opacity: 1))
+                                    Image(systemName: "text.justify.leading")
+                                        .foregroundStyle(.white)
+                                        .font(.system(size: 14, weight: .semibold))
+                                }
+                                .frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Show Logs")
+                        }
+                    }
+                    .safeAreaInset(edge: .top) {
+                        Color.clear.frame(height: 54)
                     }
             }
             .tabItem { Label("Hall", systemImage: "door.left.hand.closed") }
@@ -435,11 +574,6 @@ struct ContentView: View {
                 RoomView(room: .library)
                     .environmentObject(api)
                     .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            Text("OAK CIRCLE")
-                                .font(.custom("PlanetKosmos", size: 40))
-                                .foregroundStyle(.white)
-                        }
                         ToolbarItem(placement: .topBarTrailing) {
                             Button {
                                 Task { await api.refreshDevices() }
@@ -447,6 +581,25 @@ struct ContentView: View {
                                 if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
                             }
                         }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                showLogSheet = true
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color(.sRGB, red: 55/255, green: 65/255, blue: 81/255, opacity: 1))
+                                    Image(systemName: "text.justify.leading")
+                                        .foregroundStyle(.white)
+                                        .font(.system(size: 14, weight: .semibold))
+                                }
+                                .frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Show Logs")
+                        }
+                    }
+                    .safeAreaInset(edge: .top) {
+                        Color.clear.frame(height: 54)
                     }
             }
             .tabItem { Label("Library", systemImage: "books.vertical.fill") }
@@ -455,11 +608,6 @@ struct ContentView: View {
                 RoomView(room: .upstairs)
                     .environmentObject(api)
                     .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            Text("OAK CIRCLE")
-                                .font(.custom("PlanetKosmos", size: 40))
-                                .foregroundStyle(.white)
-                        }
                         ToolbarItem(placement: .topBarTrailing) {
                             Button {
                                 Task { await api.refreshDevices() }
@@ -467,12 +615,36 @@ struct ContentView: View {
                                 if api.busy { ProgressView() } else { Image(systemName: "arrow.clockwise") }
                             }
                         }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                showLogSheet = true
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color(.sRGB, red: 55/255, green: 65/255, blue: 81/255, opacity: 1))
+                                    Image(systemName: "text.justify.leading")
+                                        .foregroundStyle(.white)
+                                        .font(.system(size: 14, weight: .semibold))
+                                }
+                                .frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Show Logs")
+                        }
+                    }
+                    .safeAreaInset(edge: .top) {
+                        Color.clear.frame(height: 54)
                     }
             }
             .tabItem { Label("Upstairs", systemImage: "stairs") }
         }
-        .background(Color(.sRGB, red: 28/255, green: 33/255, blue: 41/255, opacity: 1))
-        .tint(.accentColor)
+        .foregroundStyle(AppTextColor)
+        .background(Color(.sRGB, red: 28/255, green: 33/255, blue: 41/255, opacity: 0.12))
+        .tint(AppTextColor)
+        .sheet(isPresented: $showLogSheet) {
+            TuyaLogView()
+                .environmentObject(api)
+        }
         .task { await api.refreshDevices() }
     }
 }
@@ -582,8 +754,8 @@ struct ColorEditorView: View {
                 Spacer()
             }
             .padding(.top, 8)
-            .foregroundStyle(.white)
-            .tint(.white)
+            .foregroundStyle(AppTextColor)
+            .tint(AppTextColor)
             .background(Color(.sRGB, red: 36/255, green: 40/255, blue: 48/255, opacity: 1))
             .ignoresSafeArea()
             .navigationTitle(device.name)
@@ -608,5 +780,29 @@ struct ColorEditorView: View {
 struct TuyaScenesApp: App {
     var body: some Scene {
         WindowGroup { ContentView() }
+    }
+}
+
+struct TuyaLogView: View {
+    @EnvironmentObject var api: TuyaService
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(api.log.indices.reversed(), id: \.self) { idx in
+                Text(api.log[idx])
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            .navigationTitle("Logs")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(action: { dismiss() }) {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Close")
+                }
+            }
+        }
     }
 }

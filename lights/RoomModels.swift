@@ -28,7 +28,7 @@ enum Room: String, CaseIterable, Identifiable {
 /// This is a UI state model and not persisted.
 /// 
 /// - Note: For groups, the `id` should be mapped by `TuyaService.ids(for:)` when sending commands.
-struct RoomLight: Identifiable {
+struct RoomLight: Identifiable, Equatable {
     let id: String
     let name: String
     let isGroup: Bool
@@ -73,3 +73,4 @@ struct RoomInventory {
         }
     }
 }
+
