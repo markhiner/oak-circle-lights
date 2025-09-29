@@ -11,9 +11,19 @@
 		214313FB2E80C2C1003B4FDD /* Heavitas.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 214313FA2E80C2C1003B4FDD /* Heavitas.ttf */; };
 		214314052E80C660003B4FDD /* Heavitas.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 214314042E80C660003B4FDD /* Heavitas.ttf */; };
 		214314072E80C697003B4FDD /* Hurricane-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 214314062E80C697003B4FDD /* Hurricane-Regular.ttf */; };
+		217890812E84A2C300EFF405 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 217890802E84A2C200EFF405 /* WidgetKit.framework */; };
+		217890832E84A2C300EFF405 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 217890822E84A2C300EFF405 /* SwiftUI.framework */; };
+		217890922E84A2C300EFF405 /* ParlorControlsWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2178907E2E84A2C200EFF405 /* ParlorControlsWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		217890902E84A2C300EFF405 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 21AF164E2E7DCDAB00E09AF0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2178907D2E84A2C200EFF405;
+			remoteInfo = ParlorControlsWidgetExtension;
+		};
 		21AF16642E7DCDAC00E09AF0 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 21AF164E2E7DCDAB00E09AF0 /* Project object */;
@@ -30,11 +40,28 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		217890972E84A2C300EFF405 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				217890922E84A2C300EFF405 /* ParlorControlsWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		214313F82E80C291003B4FDD /* Hurricane-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Hurricane-Regular.ttf"; sourceTree = "<group>"; };
 		214313FA2E80C2C1003B4FDD /* Heavitas.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Heavitas.ttf; sourceTree = "<group>"; };
 		214314042E80C660003B4FDD /* Heavitas.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Heavitas.ttf; sourceTree = "<group>"; };
 		214314062E80C697003B4FDD /* Hurricane-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Hurricane-Regular.ttf"; sourceTree = "<group>"; };
+		2178907E2E84A2C200EFF405 /* ParlorControlsWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ParlorControlsWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		217890802E84A2C200EFF405 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		217890822E84A2C300EFF405 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		21AF16562E7DCDAB00E09AF0 /* lights.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = lights.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		21AF16632E7DCDAC00E09AF0 /* lightsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = lightsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		21AF166D2E7DCDAC00E09AF0 /* lightsUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = lightsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -48,9 +75,45 @@
 			);
 			target = 21AF16552E7DCDAB00E09AF0 /* lights */;
 		};
+		217890962E84A2C300EFF405 /* Exceptions for "ParlorControlsWidget" folder in "ParlorControlsWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				ParlorControlsWidget.swift,
+				ParlorControlsWidgetExtensionswift,
+			);
+			target = 2178907D2E84A2C200EFF405 /* ParlorControlsWidgetExtension */;
+		};
+		217890982E84A2D100EFF405 /* Exceptions for "ParlorControlsWidget" folder in "lights" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ParlorControlsWidget.swift,
+			);
+			target = 21AF16552E7DCDAB00E09AF0 /* lights */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
+/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+		217890992E84A31800EFF405 /* Exceptions for "ParlorControlsWidget" folder in "Compile Sources" phase from "ParlorControlsWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			buildPhase = 2178907A2E84A2C200EFF405 /* Sources */;
+			membershipExceptions = (
+				ParlorControlsWidgetExtensionswift,
+			);
+		};
+/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		217890842E84A2C300EFF405 /* ParlorControlsWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				217890982E84A2D100EFF405 /* Exceptions for "ParlorControlsWidget" folder in "lights" target */,
+				217890962E84A2C300EFF405 /* Exceptions for "ParlorControlsWidget" folder in "ParlorControlsWidgetExtension" target */,
+				217890992E84A31800EFF405 /* Exceptions for "ParlorControlsWidget" folder in "Compile Sources" phase from "ParlorControlsWidgetExtension" target */,
+			);
+			path = ParlorControlsWidget;
+			sourceTree = "<group>";
+		};
 		21AF16582E7DCDAB00E09AF0 /* lights */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -72,6 +135,15 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		2178907B2E84A2C200EFF405 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				217890832E84A2C300EFF405 /* SwiftUI.framework in Frameworks */,
+				217890812E84A2C300EFF405 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		21AF16532E7DCDAB00E09AF0 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -96,6 +168,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		2178907F2E84A2C200EFF405 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				217890802E84A2C200EFF405 /* WidgetKit.framework */,
+				217890822E84A2C300EFF405 /* SwiftUI.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		21AF164D2E7DCDAB00E09AF0 = {
 			isa = PBXGroup;
 			children = (
@@ -106,6 +187,8 @@
 				21AF16582E7DCDAB00E09AF0 /* lights */,
 				21AF16662E7DCDAC00E09AF0 /* lightsTests */,
 				21AF16702E7DCDAC00E09AF0 /* lightsUITests */,
+				217890842E84A2C300EFF405 /* ParlorControlsWidget */,
+				2178907F2E84A2C200EFF405 /* Frameworks */,
 				21AF16572E7DCDAB00E09AF0 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -116,6 +199,7 @@
 				21AF16562E7DCDAB00E09AF0 /* lights.app */,
 				21AF16632E7DCDAC00E09AF0 /* lightsTests.xctest */,
 				21AF166D2E7DCDAC00E09AF0 /* lightsUITests.xctest */,
+				2178907E2E84A2C200EFF405 /* ParlorControlsWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -123,6 +207,28 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		2178907D2E84A2C200EFF405 /* ParlorControlsWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 217890932E84A2C300EFF405 /* Build configuration list for PBXNativeTarget "ParlorControlsWidgetExtension" */;
+			buildPhases = (
+				2178907A2E84A2C200EFF405 /* Sources */,
+				2178907B2E84A2C200EFF405 /* Frameworks */,
+				2178907C2E84A2C200EFF405 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				217890842E84A2C300EFF405 /* ParlorControlsWidget */,
+			);
+			name = ParlorControlsWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = ParlorControlsWidgetExtension;
+			productReference = 2178907E2E84A2C200EFF405 /* ParlorControlsWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		21AF16552E7DCDAB00E09AF0 /* lights */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 21AF16772E7DCDAC00E09AF0 /* Build configuration list for PBXNativeTarget "lights" */;
@@ -130,10 +236,12 @@
 				21AF16522E7DCDAB00E09AF0 /* Sources */,
 				21AF16532E7DCDAB00E09AF0 /* Frameworks */,
 				21AF16542E7DCDAB00E09AF0 /* Resources */,
+				217890972E84A2C300EFF405 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				217890912E84A2C300EFF405 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				21AF16582E7DCDAB00E09AF0 /* lights */,
@@ -201,6 +309,9 @@
 				LastSwiftUpdateCheck = 2600;
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
+					2178907D2E84A2C200EFF405 = {
+						CreatedOnToolsVersion = 26.0;
+					};
 					21AF16552E7DCDAB00E09AF0 = {
 						CreatedOnToolsVersion = 26.0;
 					};
@@ -234,11 +345,19 @@
 				21AF16552E7DCDAB00E09AF0 /* lights */,
 				21AF16622E7DCDAC00E09AF0 /* lightsTests */,
 				21AF166C2E7DCDAC00E09AF0 /* lightsUITests */,
+				2178907D2E84A2C200EFF405 /* ParlorControlsWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		2178907C2E84A2C200EFF405 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		21AF16542E7DCDAB00E09AF0 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -267,6 +386,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		2178907A2E84A2C200EFF405 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		21AF16522E7DCDAB00E09AF0 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -291,6 +417,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		217890912E84A2C300EFF405 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2178907D2E84A2C200EFF405 /* ParlorControlsWidgetExtension */;
+			targetProxy = 217890902E84A2C300EFF405 /* PBXContainerItemProxy */;
+		};
 		21AF16652E7DCDAC00E09AF0 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 21AF16552E7DCDAB00E09AF0 /* lights */;
@@ -304,6 +435,66 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		217890942E84A2C300EFF405 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9NKYNSRQQC;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ParlorControlsWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ParlorControlsWidget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hiner.lights.ParlorControlsWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		217890952E84A2C300EFF405 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9NKYNSRQQC;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ParlorControlsWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ParlorControlsWidget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hiner.lights.ParlorControlsWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		21AF16752E7DCDAC00E09AF0 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -578,6 +769,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		217890932E84A2C300EFF405 /* Build configuration list for PBXNativeTarget "ParlorControlsWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				217890942E84A2C300EFF405 /* Debug */,
+				217890952E84A2C300EFF405 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		21AF16512E7DCDAB00E09AF0 /* Build configuration list for PBXProject "lights" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

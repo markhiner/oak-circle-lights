@@ -22,11 +22,6 @@ struct TuyaDevice: Identifiable, Hashable {
     let online: Bool
 }
 
-enum SceneKind: String, CaseIterable, Identifiable {
-    case allOff = "ALL OFF", day = "DAY", evening = "EVENING", nite = "NITE"
-    var id: String { rawValue }
-}
-
 // MARK: - Tuya API (v2 signing)
 @MainActor
 final class TuyaService: ObservableObject {
@@ -34,6 +29,36 @@ final class TuyaService: ObservableObject {
     @Published var busy: Bool = false
     @Published var log: [String] = [] { didSet { if verbose, let last = log.last { print(last) } } }
     @Published var verbose: Bool = true
+
+    // MARK: - Standardized action logging
+    static let actionTimeFormatter: DateFormatter = {
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "HH:mm"
+        return df
+    }()
+
+    /// Logs a standardized action line like: ROOM/SUBJECT/SETTING/4500K at 15:36
+    /// - Parameters:
+    ///   - room: Room name (e.g., "Parlor").
+    ///   - subject: Light or control name (e.g., "Reading", "Control").
+    ///   - setting: Setting label (e.g., "Medium", "75%", "Off").
+    ///   - kelvin: Optional color temperature in Kelvin.
+    ///   - percent: Optional brightness percent (0-100). If provided and `setting` doesn't already contain a `%`, this will be appended into the setting string.
+    ///   - now: Timestamp for the log; defaults to `Date()`.
+    public func logAction(room: String, subject: String, setting: String, kelvin: Int?, percent: Int? = nil, now: Date = Date()) {
+        var settingText = setting
+        if let p = percent, !settingText.contains("%") {
+            settingText = "\(p)%"
+        }
+        let roomText = room.uppercased()
+        let subjectText = subject.uppercased()
+        let settingUpper = settingText.uppercased()
+        let time = TuyaService.actionTimeFormatter.string(from: now)
+        let kelvinText = kelvin != nil ? "/\(kelvin!)K" : ""
+        let line = "\(roomText)/\(subjectText)/\(settingUpper)\(kelvinText) at \(time)"
+        self.log.append(line)
+    }
 
     private var accessToken: String?
 
@@ -73,28 +98,68 @@ final class TuyaService: ObservableObject {
     }
     private func request<T:Decodable>(_ method: String, _ path: String, body: Data? = nil, as: T.Type) async throws -> T {
         guard let url = URL(string: AppSecrets.endpoint + path) else { throw URLError(.badURL) }
-        var r = URLRequest(url: url, timeoutInterval: 15)
-        r.httpMethod = method
-        r.httpBody = body
-        headers(method: method, path: path, body: body).forEach { r.addValue($1, forHTTPHeaderField: $0) }
+        let isTokenEndpoint = path.hasPrefix("/v1.0/token")
+        var lastError: Error?
 
-        if verbose {
-            let bodyPreview = body.map { preview($0, limit: 300) } ?? "<no body>"
-            self.log.append("➡️ \(method) \(path)\n\(bodyPreview)")
+        // Try the request up to 2 times. If the first attempt gets a 401, refresh the token and retry once.
+        for attempt in 0..<2 {
+            var r = URLRequest(url: url, timeoutInterval: 15)
+            r.httpMethod = method
+            r.httpBody = body
+            headers(method: method, path: path, body: body).forEach { r.addValue($1, forHTTPHeaderField: $0) }
+
+            if verbose {
+                let bodyPreview = body.map { preview($0, limit: 300) } ?? "<no body>"
+                self.log.append("➡️ \(method) \(path)\n\(bodyPreview)")
+            }
+
+            do {
+                let (data, resp) = try await URLSession.shared.data(for: r)
+                let status = (resp as? HTTPURLResponse)?.statusCode ?? -1
+
+                if verbose {
+                    self.log.append("⬅️ \(method) \(path) [\(status)] \(data.count)B\n\(preview(data))")
+                }
+
+                if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    if http.statusCode == 401 && attempt == 0 && !isTokenEndpoint {
+                        // Token likely expired/invalid; clear and refresh, then retry once.
+                        self.accessToken = nil
+                        if verbose { self.log.append("🔄 Access token invalid/expired. Refreshing token and retrying...") }
+                        do {
+                            _ = try await ensureToken()
+                        } catch {
+                            lastError = error
+                            break
+                        }
+                        continue
+                    }
+                    let dump = String(data: data, encoding: .utf8) ?? ""
+                    throw NSError(domain: "TuyaHTTP", code: status, userInfo: [NSLocalizedDescriptionKey: dump])
+                }
+
+                return try JSONDecoder().decode(T.self, from: data)
+            } catch {
+                // Network or decoding error. If this is the first attempt and not the token endpoint, try refreshing token and retrying once.
+                if attempt == 0 && !isTokenEndpoint {
+                    if accessToken != nil {
+                        self.accessToken = nil
+                        if verbose { self.log.append("🔄 Network error encountered. Attempting token refresh and retry...") }
+                        do {
+                            _ = try await ensureToken()
+                        } catch {
+                            lastError = error
+                            break
+                        }
+                        continue
+                    }
+                }
+                lastError = error
+                break
+            }
         }
 
-        let (data, resp) = try await URLSession.shared.data(for: r)
-        let status = (resp as? HTTPURLResponse)?.statusCode ?? -1
-
-        if verbose {
-            self.log.append("⬅️ \(method) \(path) [\(status)] \(data.count)B\n\(preview(data))")
-        }
-
-        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            let dump = String(data: data, encoding: .utf8) ?? ""
-            throw NSError(domain: "TuyaHTTP", code: status, userInfo: [NSLocalizedDescriptionKey: dump])
-        }
-        return try JSONDecoder().decode(T.self, from: data)
+        throw lastError ?? URLError(.unknown)
     }
 
     struct TokenResp: Decodable { let success: Bool; let result: TokenResult?; let msg: String? }
@@ -183,9 +248,6 @@ final class TuyaService: ObservableObject {
         return Int(round(Double(clamped - KMIN) / Double(KMAX - KMIN) * 1000.0))
     }
     private func pctTo1000(_ p: Int) -> Int { max(0, min(1000, Int(round(Double(p) * 10.0)))) }
-    
-    // Added helper to convert 0-1000 brightness to percent 0-100
-    private func pctFrom1000(_ v: Int) -> Int { max(0, min(100, Int(round(Double(v) / 10.0)))) }
 
     func setWhite(_ deviceId: String, kelvin: Int, brightnessPct: Int) async {
         let name = self.devices.first(where: { $0.id == deviceId })?.name ?? deviceId
@@ -197,7 +259,7 @@ final class TuyaService: ObservableObject {
                 ["code": "temp_value_v2",   "value": kelvinToTempValue(kelvin)]
             ])
             let level: String = (brightnessPct >= 80) ? "High" : (brightnessPct >= 40) ? "Medium" : (brightnessPct > 0) ? "Dim" : "Off"
-            self.log.append("✅ \(name) On: \(level)")
+            self.log.append("✅ \(name) On: \(level) • \(kelvin)K")
         } catch {
             if verbose { self.log.append("⚠️ \(name) v2 DPs failed, trying legacy codes...") }
             do {
@@ -207,7 +269,7 @@ final class TuyaService: ObservableObject {
                     ["code": "bright_value", "value": max(0, min(1000, pctTo1000(brightnessPct)))],
                     ["code": "temp_value",   "value": kelvinToTempValue(kelvin)]
                 ])
-                self.log.append("✅ \(name) On (legacy)")
+                self.log.append("✅ \(name) On (legacy) • \(kelvin)K")
             } catch {
                 if verbose { self.log.append("⚠️ \(name) legacy with switch_led failed, trying 'switch'...") }
                 do {
@@ -217,7 +279,7 @@ final class TuyaService: ObservableObject {
                         ["code": "bright_value", "value": max(0, min(1000, pctTo1000(brightnessPct)))],
                         ["code": "temp_value",   "value": kelvinToTempValue(kelvin)]
                     ])
-                    self.log.append("✅ \(name) On (switch)")
+                    self.log.append("✅ \(name) On (switch) • \(kelvin)K")
                 } catch {
                     self.log.append("❌ \(name) is offline")
                 }
@@ -330,7 +392,7 @@ final class TuyaService: ObservableObject {
         return result
     }
 
-    // MARK: Parlor scenes (by name→id)
+    // MARK: Parlor/grouping metadata
     private var parlorIDs: [String: String] = [
         "Parlor spot": "eb69f56e4889efce09wbsv",
         "Parlor Tall": "eb7ac3ca70233e207ebcer",
@@ -428,142 +490,156 @@ final class TuyaService: ObservableObject {
         }
     }
 
-    func applyPreset(groupOrDeviceId id: String, preset: String) async {
-        let idsToApply = ids(for: id)
-        await withTaskGroup(of: Void.self) { group in
-            for did in idsToApply {
-                group.addTask {
-                    switch preset {
-                    case "max":
-                        await self.setWhite(did, kelvin: 5500, brightnessPct: 100)
-                    case "min":
-                        await self.setWhite(did, kelvin: 4300, brightnessPct: 55)
-                    case "mid":
-                        await self.setWhite(did, kelvin: 3000, brightnessPct: 20)
-                    case "off":
-                        await self.setOff(did)
-                    default:
-                        break
-                    }
-                }
-            }
-        }
-    }
+    // MARK: - Room-specific Mood scenes
 
-    // Added new function for precise Parlor presets
-    func runParlorPreset(_ preset: String) async {
-        await ensureDevicesIfEmpty()
-
+    func runParlorMood() async {
         // Convenience to fetch device IDs safely
         func id(_ name: String) -> String? { parlorIDs[name] }
 
-        // Launch commands in parallel per device
         await withTaskGroup(of: Void.self) { group in
-            switch preset {
-            case "mid": // Low (per user's mapping)
-                if let did = id("Parlor spot") { group.addTask { await self.setColour(did, h: 223, s: 506, v: 1000) } }
-                if let did = id("Parlor Tall") { group.addTask { await self.setWhite(did, kelvin: 3483, brightnessPct: self.pctFrom1000(254)) } }
-                if let did = id("Parlor Ceiling 2") { group.addTask { await self.setWhite(did, kelvin: 3498, brightnessPct: self.pctFrom1000(100)) } }
-                if let did = id("Parlor Ceiling 4") { group.addTask { await self.setWhite(did, kelvin: 3498, brightnessPct: self.pctFrom1000(100)) } }
-                if let did = id("Parlor Tall 2") { group.addTask { await self.setColour(did, h: 238, s: 320, v: 1000) } }
-                if let did = id("Parlor Ceiling 3") { group.addTask { await self.setWhite(did, kelvin: 3498, brightnessPct: self.pctFrom1000(100)) } }
-                if let did = id("Parlor Ceiling 5") { group.addTask { await self.setWhite(did, kelvin: 3498, brightnessPct: self.pctFrom1000(100)) } }
-                if let did = id("Parlor Reading") { group.addTask { await self.setWhite(did, kelvin: 4182, brightnessPct: self.pctFrom1000(499)) } }
-                if let did = id("Parlor Table") { group.addTask { await self.setWhite(did, kelvin: 4182, brightnessPct: self.pctFrom1000(500)) } }
-                if let did = id("Parlor Ceiling 1") { group.addTask { await self.setWhite(did, kelvin: 5816, brightnessPct: self.pctFrom1000(500)) } }
+            if let did = id("Parlor spot") { group.addTask { await self.setColour(did, h: 245, s: 400, v: 1000) } }
+            if let did = id("Parlor Tall") { group.addTask { await self.setColour(did, h: 32,  s: 550, v: 550) } }
+            if let did = id("Parlor Ceiling 2") { group.addTask { await self.setColour(did, h: 241, s: 500, v: 1000) } }
+            if let did = id("Parlor Ceiling 4") { group.addTask { await self.setColour(did, h: 241, s: 500, v: 1000) } }
+            if let did = id("Parlor Tall 2") { group.addTask { await self.setColour(did, h: 40,  s: 550, v: 550) } }
+            if let did = id("Parlor Ceiling 3") { group.addTask { await self.setColour(did, h: 36,  s: 350, v: 350) } }
+            if let did = id("Parlor Ceiling 5") { group.addTask { await self.setColour(did, h: 248, s: 500, v: 1000) } }
+            if let did = id("Parlor Reading") { group.addTask { await self.setColour(did, h: 245, s: 400, v: 1000) } }
+            if let did = id("Parlor Table") { group.addTask { await self.setColour(did, h: 252, s: 400, v: 1000) } }
+            if let did = id("Parlor Ceiling 1") { group.addTask { await self.setWhite(did, kelvin: 5816, brightnessPct: 50) } }
+        }
+    }
 
-            case "max": // High
-                if let did = id("Parlor spot") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
-                if let did = id("Parlor Tall") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
-                if let did = id("Parlor Ceiling 2") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
-                if let did = id("Parlor Ceiling 4") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
-                if let did = id("Parlor Tall 2") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
-                if let did = id("Parlor Ceiling 3") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
-                if let did = id("Parlor Ceiling 5") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
-                if let did = id("Parlor Reading") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
-                if let did = id("Parlor Table") { group.addTask { await self.setWhite(did, kelvin: 6310, brightnessPct: self.pctFrom1000(1000)) } }
-                if let did = id("Parlor Ceiling 1") { group.addTask { await self.setWhite(did, kelvin: 5816, brightnessPct: self.pctFrom1000(500)) } }
+    func runParlorLow() async {
+        // Convenience to fetch device IDs safely
+        func id(_ name: String) -> String? { parlorIDs[name] }
 
-            case "min": // Medium
-                if let did = id("Parlor spot") { group.addTask { await self.setColour(did, h: 219, s: 393, v: 1000) } }
-                if let did = id("Parlor Tall") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(300)) } }
-                if let did = id("Parlor Ceiling 2") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(250)) } }
-                if let did = id("Parlor Ceiling 4") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(250)) } }
-                if let did = id("Parlor Tall 2") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(300)) } }
-                if let did = id("Parlor Ceiling 3") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(250)) } }
-                if let did = id("Parlor Ceiling 5") { group.addTask { await self.setWhite(did, kelvin: 3840, brightnessPct: self.pctFrom1000(250)) } }
-                if let did = id("Parlor Reading") { group.addTask { await self.setWhite(did, kelvin: 4258, brightnessPct: self.pctFrom1000(1000)) } }
-                if let did = id("Parlor Table") { group.addTask { await self.setWhite(did, kelvin: 4220, brightnessPct: self.pctFrom1000(1000)) } }
-                if let did = id("Parlor Ceiling 1") { group.addTask { await self.setWhite(did, kelvin: 5816, brightnessPct: self.pctFrom1000(500)) } }
+        // 1) Turn OFF all ceiling fixtures as per request
+        let ceilingIds = ids(for: "GROUP_PARLOR_CEILING")
+        await withTaskGroup(of: Void.self) { group in
+            for did in ceilingIds {
+                group.addTask { await self.setOff(did) }
+            }
+        }
 
-            case "mood": // New Mood preset
-                if let did = id("Parlor spot") { group.addTask { await self.setColour(did, h: 245, s: 400, v: 1000) } }
-                if let did = id("Parlor Tall") { group.addTask { await self.setColour(did, h: 32, s: 550, v: 550) } }
-                if let did = id("Parlor Ceiling 2") { group.addTask { await self.setColour(did, h: 241, s: 500, v: 1000) } }
-                if let did = id("Parlor Ceiling 4") { group.addTask { await self.setColour(did, h: 241, s: 500, v: 1000) } }
-                if let did = id("Parlor Tall 2") { group.addTask { await self.setColour(did, h: 40, s: 550, v: 550) } }
-                if let did = id("Parlor Ceiling 3") { group.addTask { await self.setColour(did, h: 36, s: 350, v: 350) } }
-                if let did = id("Parlor Ceiling 5") { group.addTask { await self.setColour(did, h: 248, s: 500, v: 1000) } }
-                if let did = id("Parlor Reading") { group.addTask { await self.setColour(did, h: 245, s: 400, v: 1000) } }
-                if let did = id("Parlor Table") { group.addTask { await self.setColour(did, h: 252, s: 400, v: 1000) } }
-                if let did = id("Parlor Ceiling 1") { group.addTask { await self.setWhite(did, kelvin: 5816, brightnessPct: self.pctFrom1000(500)) } }
-
-            case "off":
-                for (_, did) in parlorIDs { group.addTask { await self.setOff(did) } }
-            default:
-                break
+        // 2) Apply specific settings per fixture
+        await withTaskGroup(of: Void.self) { group in
+            if let did = id("Parlor spot") {
+                // Colour: HSV 118,610,1000
+                group.addTask { await self.setColour(did, h: 118, s: 610, v: 1000) }
+            }
+            if let did = id("Parlor Tall") {
+                // White: 3000K @ 103%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 103) }
+            }
+            if let did = id("Parlor Tall 2") {
+                // White: 4379K @ 98%
+                group.addTask { await self.setWhite(did, kelvin: 4379, brightnessPct: 98) }
+            }
+            if let did = id("Parlor Table") {
+                // White: 3000K @ 94%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 94) }
             }
         }
     }
 
-    func runScene(_ scene: SceneKind) async {
-        guard !busy else { return }
-        busy = true
-        defer { busy = false }
-        await ensureDevicesIfEmpty()
+    func runParlorMedium() async {
+        // Convenience to fetch device IDs safely
+        func id(_ name: String) -> String? { parlorIDs[name] }
 
-        switch scene {
-        case .allOff:
-            self.log.append("✅ All Lights Off")
-            await withTaskGroup(of: Void.self) { g in
-                for (_, id) in parlorIDs { g.addTask { await self.setOff(id) } }
+        // Per-device white settings for Parlor Medium
+        await withTaskGroup(of: Void.self) { group in
+            if let did = id("Parlor Tall") {
+                // White: 3000K @ 30%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 30) }
             }
-        case .day:
-            self.log.append("✅ Parlor Day Lights")
-            await withTaskGroup(of: Void.self) { g in
-                for (_, id) in parlorIDs {
-                    g.addTask { await self.setWhite(id, kelvin: 5500, brightnessPct: 100) }
-                }
+            if let did = id("Parlor Tall 2") {
+                // White: 3000K @ 31%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 31) }
             }
-        case .evening:
-            self.log.append("✅ Parlor Evening Lights")
-            await withTaskGroup(of: Void.self) { g in
-                for (name, id) in parlorIDs {
-                    if name == "Parlor spot" {
-                        g.addTask { await self.setColour(id, h: 120, s: 450, v: 1000) } // green with s=450 v=1000
-                    } else {
-                        g.addTask { await self.setWhite(id, kelvin: 3900, brightnessPct: 40) }
-                    }
-                }
+            if let did = id("Parlor Ceiling 2") {
+                // White: 3517K @ 30%
+                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) }
             }
-        case .nite:
-            self.log.append("✅ Parlor Night Lights")
-            await withTaskGroup(of: Void.self) { g in
-                for (name, id) in parlorIDs {
-                    if ceilingNames.contains(name) {
-                        g.addTask { await self.setColour(id, h: 240, s: 550, v: 1000) } // blue with s=550 v=1000
-                    } else if name == "Parlor spot" {
-                        g.addTask { await self.setColour(id, h: 240, s: 550, v: 1000) } // blue with s=550 v=1000
-                    } else {
-                        g.addTask { await self.setWhite(id, kelvin: 3000, brightnessPct: 35) }
-                    }
-                }
+            if let did = id("Parlor Ceiling 3") {
+                // White: 3517K @ 30%
+                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) }
+            }
+            if let did = id("Parlor Ceiling 4") {
+                // White: 3517K @ 30%
+                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) }
+            }
+            if let did = id("Parlor Ceiling 5") {
+                // White: 3517K @ 30%
+                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) }
+            }
+            if let did = id("Parlor spot") {
+                // White: 4083K @ 30%
+                group.addTask { await self.setWhite(did, kelvin: 4083, brightnessPct: 30) }
+            }
+            if let did = id("Parlor Table") {
+                // White: 3000K @ 30%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 30) }
+            }
+            if let did = id("Parlor Reading") {
+                // White: 3000K @ 35%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 35) }
             }
         }
     }
 
-    private func ensureDevicesIfEmpty() async {
-        if devices.isEmpty { await refreshDevices() }
+    func runLibraryMood() async {
+        // Library Table: HSV 230,750,1000
+        // Library:       HSV 47,370,1000
+        let libTable = ids(for: "LIB_TABLE")
+        let libMain  = ids(for: "LIBRARY_MAIN")
+        await withTaskGroup(of: Void.self) { group in
+            for did in libTable { group.addTask { await self.setColour(did, h: 230, s: 750, v: 1000) } }
+            for did in libMain  { group.addTask { await self.setColour(did, h: 47,  s: 370, v: 1000) } }
+        }
+    }
+
+    func runUpstairsMood() async {
+        // Edison: HSV 238,597,1000
+        for did in ids(for: "EDISON") {
+            await setColour(did, h: 238, s: 597, v: 1000)
+        }
+
+        // Mark Ceiling (4 fixtures) with specific HSV per fixture ID
+        let markIds = ids(for: "GROUP_MARK_CEILING")
+        let perFixtureHSV: [String: (Int, Int, Int)] = [
+            "eb769d0d341f66fd97ec6d": (241, 820, 350), // Mark Ceiling (desk/door)
+            "ebbd0f17a205687e34jlso": (54,  630, 300), // Mark Ceiling (bed/window)
+            "ebdaa37c3178e40fdfbzfe": (61,  630, 330), // Bed (bed/window)
+            "eb87651f8a853730cdcthb": (227, 820, 350)  // Mark Ceiling (bed/door)
+        ]
+        await withTaskGroup(of: Void.self) { group in
+            for did in markIds {
+                if let (h, s, v) = perFixtureHSV[did] {
+                    group.addTask { await self.setColour(did, h: h, s: s, v: v) }
+                }
+            }
+        }
+        // Per request: Ann Bedroom and Upstairs Bath unchanged (no-ops)
+    }
+
+    func runHallMood() async {
+        // Hall Ceiling OFF
+        await withTaskGroup(of: Void.self) { group in
+            for did in ids(for: "HALL_CEILING") {
+                group.addTask { await self.setOff(did) }
+            }
+        }
+        // Hall Tall: HSV 43,571,1000
+        // Strip Light: HSV 252,650,1000
+        await withTaskGroup(of: Void.self) { group in
+            for did in ids(for: "HALL_TALL") {
+                group.addTask { await self.setColour(did, h: 43,  s: 571, v: 1000) }
+            }
+            for did in ids(for: "HALL_STRIP") {
+                group.addTask { await self.setColour(did, h: 252, s: 650, v: 1000) }
+            }
+        }
     }
 }
 
@@ -596,6 +672,7 @@ struct DarkToggleButtonStyle: ButtonStyle {
 // MARK: - UI
 struct ContentView: View {
     @StateObject private var api = TuyaService()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView {
@@ -638,7 +715,77 @@ struct ContentView: View {
         .foregroundStyle(AppTextColor)
         .background(Color(.sRGB, red: 28/255, green: 33/255, blue: 41/255, opacity: 0.12))
         .tint(AppTextColor)
+        .buttonStyle(TapButtonStyle())
         .task { await api.refreshDevices() }
+        .onChange(of: scenePhase) { newPhase in
+            if newPhase == .active {
+                Task { await api.refreshDevices() }
+            }
+        }
+        .onOpenURL { url in handleDeepLink(url) }
+    }
+
+    private func handleDeepLink(_ url: URL) {
+        guard url.scheme?.lowercased() == "tuya" else { return }
+        // Expect formats like: tuya://parlor/mood, tuya://parlor/off, tuya://parlor/high, tuya://parlor/medium, tuya://parlor/low
+        let host = url.host?.lowercased()
+        let components = url.pathComponents.filter { $0 != "/" }.map { $0.lowercased() }
+        guard let host, host == "parlor" else { return }
+        let action = components.first ?? ""
+        Task { await handleParlorAction(action) }
+    }
+
+    private func handleParlorAction(_ action: String) async {
+        // Ensure devices list is ready
+        if api.devices.isEmpty && !api.busy {
+            await api.refreshDevices()
+        }
+
+        switch action {
+        case "medium":
+            // Custom Parlor Medium scene: per-fixture white values
+            api.logAction(room: "Parlor", subject: "Control", setting: "MEDIUM", kelvin: nil)
+            await api.runParlorMedium()
+            return
+        case "low":
+            // Custom Parlor Low scene: ceiling OFF; specific per-fixture values
+            api.logAction(room: "Parlor", subject: "Control", setting: "LOW", kelvin: nil)
+            await api.runParlorLow()
+            return
+        case "high":
+            let pct: Int = 100
+            let settingName: String = action.uppercased()
+            // Use a reasonable default white point for Parlor quick actions.
+            let kelvin = 5816
+            api.logAction(room: "Parlor", subject: "Control", setting: settingName, kelvin: kelvin)
+            let groupIds = ["GROUP_PARLOR_CEILING", "GROUP_PARLOR_TALL", "READING_PLACEHOLDER", "TABLE_PLACEHOLDER"]
+            for gid in groupIds {
+                let ids = api.ids(for: gid)
+                await withTaskGroup(of: Void.self) { group in
+                    for did in ids {
+                        group.addTask { await api.setWhite(did, kelvin: kelvin, brightnessPct: pct) }
+                    }
+                }
+            }
+            return
+        case "mood":
+            api.logAction(room: "Parlor", subject: "Control", setting: "Mood", kelvin: nil)
+            await api.runParlorMood()
+            return
+        case "off":
+            api.logAction(room: "Parlor", subject: "Control", setting: "Off", kelvin: nil)
+            let groupIds = ["GROUP_PARLOR_CEILING", "GROUP_PARLOR_TALL", "READING_PLACEHOLDER", "TABLE_PLACEHOLDER"]
+            await withTaskGroup(of: Void.self) { group in
+                for gid in groupIds {
+                    for did in api.ids(for: gid) {
+                        group.addTask { await api.setOff(did) }
+                    }
+                }
+            }
+            return
+        default:
+            return
+        }
     }
 }
 
@@ -685,7 +832,7 @@ struct ColorEditorView: View {
         SwatchColumn(name: "Violet", hue: 270)
     ]
 
-    private let saturationSteps: [Double] = [200, 400, 600, 800, 1000]
+    private let saturationSteps: [Double] = [350, 550, 750, 900, 1000]
 
     var body: some View {
         NavigationStack {
@@ -775,3 +922,4 @@ struct TuyaScenesApp: App {
         WindowGroup { ContentView() }
     }
 }
+

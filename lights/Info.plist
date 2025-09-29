@@ -2,6 +2,19 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.mh.tuya</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>tuya</string>
+			</array>
+		</dict>
+	</array>
 	<key>TUYA_ACCESS_ID</key>
 	<string>x7cry3m4tytgepjs53cp</string>
 	<key>TUYA_ACCESS_KEY</key>

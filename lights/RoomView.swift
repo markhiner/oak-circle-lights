@@ -9,6 +9,8 @@ struct RoomView: View {
     @State private var sunrise: Date = Date.now.addingTimeInterval(-3600 * 6)
     @State private var sunset: Date = Date.now.addingTimeInterval(3600 * 6)
     @State private var isNight: Bool = false
+    @State private var countdownTarget: Date? = nil
+    @State private var nextEventName: String = "Sunset"
     @AppStorage("isNightCached") private var isNightCached: Bool = false
     
     @State private var selectedLightForColor: RoomLight? = nil
@@ -69,6 +71,10 @@ struct RoomView: View {
         .onAppear {
             self.isNight = self.isNightCached
             Task {
+                // Ensure devices are loaded to avoid a race where states all appear "off"
+                if api.devices.isEmpty {
+                    await api.refreshDevices()
+                }
                 // Map visible lights to real device IDs (expand groups)
                 let ids = lights.flatMap { api.ids(for: $0.id) }
                 let states = await api.fetchInitialOnStates(for: ids)
@@ -96,6 +102,7 @@ struct RoomView: View {
                 .font(.custom("Heavitas", size: 30))
                 .foregroundColor(.accentYellow)
                 .shadow(radius: 8)
+            countdownInline()
 
             Spacer(minLength: 8)
 
@@ -119,7 +126,7 @@ struct RoomView: View {
                 }
                 .frame(width: 38, height: 38)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TapButtonStyle())
             .accessibilityLabel("Refresh Devices")
 
             // Log button (circular glass)
@@ -137,12 +144,63 @@ struct RoomView: View {
                 }
                 .frame(width: 38, height: 38)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TapButtonStyle())
             .accessibilityLabel("Show Log")
         }
         .padding(.horizontal)
         .padding(.top, 8)
         .padding(.bottom, 2)
+    }
+    
+    @ViewBuilder
+    private func countdownInline() -> some View {
+        if let target = countdownTarget {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let remaining = max(0, target.timeIntervalSince(context.date))
+                let finalTen: TimeInterval = 10 * 60
+                let finalHour: TimeInterval = 60 * 60
+
+                let baseColor: Color = remaining <= finalTen ? .orange : (remaining <= finalHour ? .red : .white.opacity(0.08))
+                let textColor: Color = remaining <= finalTen ? .red : .white
+
+                // Pulse the tint based on time
+                let period: Double = 2.0
+                let t = context.date.timeIntervalSinceReferenceDate
+                let phase = (sin((2.0 * Double.pi / period) * t) + 1.0) * 0.5 // 0...1
+                let baseOpacity: Double = remaining <= finalTen ? 0.35 : (remaining <= finalHour ? 0.22 : 0.10)
+                let amplitude: Double = remaining <= finalTen ? 0.35 : (remaining <= finalHour ? 0.22 : 0.06)
+                let tint = baseColor.opacity(baseOpacity + amplitude * phase)
+
+                HStack(spacing: 6) {
+                    Image(systemName: nextEventName == "Sunrise" ? "sunrise.fill" : "sunset.fill")
+                        .foregroundStyle(.accentYellow)
+                        .font(.system(size: 14, weight: .semibold))
+
+                    let remainingInt = max(0, Int(remaining))
+                    let hours = remainingInt / 3600
+                    let minutes = (remainingInt % 3600) / 60
+                    let seconds = remainingInt % 60
+                    Text(String(format: "%02d:%02d:%02d", hours, minutes, seconds))
+                        .monospacedDigit()
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(textColor)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 999, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 999, style: .continuous)
+                                .stroke(Color.white.opacity(0.24), lineWidth: 1.5)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 999, style: .continuous)
+                                .fill(tint)
+                        )
+                )
+            }
+        }
     }
     
     @ViewBuilder
@@ -162,7 +220,7 @@ struct RoomView: View {
                 // Active pill highlight inside the container
                 HStack(spacing: 12) {
                     // Invisible layout to compute positions
-                    ForEach(["max","min","mid","mood","off"], id: \.self) { id in
+                    ForEach(["max","min","low","mood","off"], id: \.self) { id in
                         Color.clear
                             .frame(width: 64, height: 64)
                             .overlay(
@@ -184,9 +242,9 @@ struct RoomView: View {
 
                 // Actual row of buttons
                 HStack(spacing: 12) {
-                    labeledSceneButton(title: "High", systemName: "lightbulb.max", sceneID: "max")
-                    labeledSceneButton(title: "Medium", systemName: "lightbulb.min", sceneID: "min")
-                    labeledSceneButton(title: "Low", systemName: "lightbulb", sceneID: "mid")
+                    labeledSceneButton(title: "Hi", systemName: "lightbulb.max", sceneID: "max")
+                    labeledSceneButton(title: "Med", systemName: "lightbulb.min", sceneID: "min")
+                    labeledSceneButton(title: "Lo", systemName: "lightbulb", sceneID: "low")
                     labeledSceneButton(title: "Mood", systemName: "face.smiling", sceneID: "mood")
                     labeledSceneButton(title: "Off", systemName: "lightbulb.slash", sceneID: "off")
                 }
@@ -194,6 +252,33 @@ struct RoomView: View {
             }
             .frame(height: 76)
             .padding(.horizontal)
+        }
+    }
+    
+    @ViewBuilder
+    private func countdownBar() -> some View {
+        if let target = countdownTarget {
+            HStack(spacing: 8) {
+                Image(systemName: nextEventName == "Sunrise" ? "sunrise.fill" : "sunset.fill")
+                    .foregroundStyle(.white.opacity(0.95))
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let remaining = max(0, Int(target.timeIntervalSince(context.date)))
+                    let hours = remaining / 3600
+                    let minutes = (remaining % 3600) / 60
+                    let seconds = remaining % 60
+                    Text(String(format: "%02d:%02d:%02d", hours, minutes, seconds))
+                        .monospacedDigit()
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                Spacer(minLength: 8)
+                Text(nextEventName)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 6)
+            .background(Color.black.opacity(0.28))
         }
     }
     
@@ -211,7 +296,6 @@ struct RoomView: View {
                 .shadow(color: Color.black.opacity(0.10), radius: 12, x: 0, y: 8)
 
             VStack(alignment: .leading, spacing: 8) {
-                // Removed "Lights" header as per instructions
                 ForEach($lights) { $light in
                     lightRow($light)
                         .padding(.vertical, 4)
@@ -229,14 +313,24 @@ struct RoomView: View {
             HStack(spacing: 10) {
                 // On/Off toggle next to the name
                 Button {
+                    let subjectName = displayName(for: light.wrappedValue)
+                    if light.isOn.wrappedValue {
+                        api.logAction(room: room.displayName, subject: subjectName, setting: "Off", kelvin: nil)
+                    } else {
+                        let kelvin = ColorTemperatureCalculator.kelvin(now: Date(), sunset: sunset)
+                        let pct = brightnessPct(fromSliderValue: light.brightness.wrappedValue)
+                        api.logAction(room: room.displayName, subject: subjectName, setting: "On", kelvin: kelvin, percent: pct)
+                    }
                     light.isOn.wrappedValue.toggle()
                     Task {
+                        let ids = api.ids(for: light.wrappedValue.id)
                         if light.isOn.wrappedValue {
-                            let kelvin = ColorTemperatureCalculator.kelvin(now: Date(), sunrise: sunrise, sunset: sunset)
-                            let ids = api.ids(for: light.wrappedValue.id)
-                            for id in ids { await api.setWhite(id, kelvin: kelvin, brightnessPct: brightnessPct(light.brightness.wrappedValue)) }
+                            let (kelvin, explain) = ColorTemperatureCalculator.debugKelvin(now: Date(), sunset: sunset)
+                            api.log.append(explain)
+                            for id in ids {
+                                await api.setWhite(id, kelvin: kelvin, brightnessPct: brightnessPct(fromSliderValue: light.brightness.wrappedValue))
+                            }
                         } else {
-                            let ids = api.ids(for: light.wrappedValue.id)
                             for id in ids { await api.setOff(id) }
                         }
                     }
@@ -254,7 +348,7 @@ struct RoomView: View {
                     }
                     .frame(width: 38, height: 38)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TapButtonStyle())
 
                 Text(displayName(for: light.wrappedValue))
                     .font(.subheadline)
@@ -278,7 +372,7 @@ struct RoomView: View {
                     }
                     .frame(width: 38, height: 38)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TapButtonStyle())
             }
             
             Slider(value: Binding(
@@ -287,10 +381,14 @@ struct RoomView: View {
                     light.brightness.wrappedValue = Int(newVal)
                     if light.isOn.wrappedValue {
                         Task {
-                            let kelvin = ColorTemperatureCalculator.kelvin(now: Date(), sunrise: sunrise, sunset: sunset)
+                            let kelvin = ColorTemperatureCalculator.kelvin(now: Date(), sunset: sunset)
                             let ids = api.ids(for: light.wrappedValue.id)
+                            let pct = brightnessPct(fromSliderValue: light.brightness.wrappedValue)
+                            let subjectName = displayName(for: light.wrappedValue)
+                            let pctForLog = brightnessPct(fromSliderValue: light.brightness.wrappedValue)
+                            api.logAction(room: room.displayName, subject: subjectName, setting: "\(pctForLog)%", kelvin: kelvin, percent: pctForLog)
                             for id in ids {
-                                await api.setWhite(id, kelvin: kelvin, brightnessPct: brightnessPct(light.brightness.wrappedValue))
+                                await api.setWhite(id, kelvin: kelvin, brightnessPct: pct)
                             }
                         }
                     }
@@ -302,6 +400,18 @@ struct RoomView: View {
     @ViewBuilder
     private func labeledSceneButton(title: String, systemName: String, sceneID: String) -> some View {
         Button {
+            // Log the moment the scene button is pressed
+            let settingLabel: String = {
+                switch sceneID {
+                case "max": return "High"
+                case "min": return "Medium"
+                case "low": return "Low"
+                case "mood": return "Mood"
+                case "off": return "Off"
+                default: return sceneID
+                }
+            }()
+            api.logAction(room: room.displayName, subject: "Control", setting: settingLabel, kelvin: (sceneID == "off" || sceneID == "mood") ? nil : ColorTemperatureCalculator.kelvin(now: Date(), sunset: sunset))
             activeScene = sceneID
             Task { await applyScene(sceneID) }
         } label: {
@@ -322,20 +432,106 @@ struct RoomView: View {
                     .strokeBorder(Color.white.opacity(activeScene == sceneID ? 0.24 : 0.12), lineWidth: activeScene == sceneID ? 2 : 1.5)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TapButtonStyle())
     }
     
     func applyScene(_ preset: String) async {
-        if room == .parlor, ["max","min","mid","off","mood"].contains(preset) {
-            await api.runParlorPreset(preset)
+        // Log scene application at the moment it's invoked (redundant with button press but ensures deep link or programmatic calls are captured)
+        let sceneLabel: String = {
+            switch preset {
+            case "max": return "High"
+            case "min": return "Medium"
+            case "low": return "Low"
+            case "mood": return "Mood"
+            case "off": return "Off"
+            default: return preset
+            }
+        }()
+        api.logAction(room: room.displayName, subject: "Control", setting: sceneLabel, kelvin: (preset == "off" || preset == "mood") ? nil : ColorTemperatureCalculator.kelvin(now: Date(), sunset: sunset))
+        
+        // Special-case Mood: room-specific color scenes
+        if preset == "mood" {
+            switch room {
+            case .parlor:
+                await api.runParlorMood()
+            case .library:
+                await api.runLibraryMood()
+            case .upstairs:
+                await api.runUpstairsMood()
+            case .hall:
+                await api.runHallMood()
+            }
             return
         }
+        
+        // Special-case Parlor Medium: custom scene values
+        if preset == "min" && room == .parlor {
+            api.logAction(room: room.displayName, subject: "Control", setting: "Medium", kelvin: nil)
+            await api.runParlorMedium()
+            return
+        }
+        
+        // Special-case Parlor Low: custom scene values
+        if preset == "low" && room == .parlor {
+            api.logAction(room: room.displayName, subject: "Control", setting: "Low", kelvin: nil)
+            await api.runParlorLow()
+            return
+        }
+        
+        // Special-case Library Low: Library Table at 9%, Library at 3%
+        if preset == "low" && room == .library {
+            let (kelvin, explain) = ColorTemperatureCalculator.debugKelvin(now: Date(), sunset: sunset)
+            api.log.append(explain)
+            // Apply 9% to Library Table
+            for did in api.ids(for: "LIB_TABLE") {
+                await api.setWhite(did, kelvin: kelvin, brightnessPct: 9)
+            }
+            // Apply 3% to Library
+            for did in api.ids(for: "LIBRARY_MAIN") {
+                await api.setWhite(did, kelvin: kelvin, brightnessPct: 3)
+            }
+            return
+        }
+        
+        // Brightness-only scenes; Kelvin computed from schedule at press time
+        let brightnessPct: Int? = {
+            switch preset {
+            case "max": return 100          // High
+            case "min": return 55           // Medium
+            case "low": return 20           // Low
+            case "off": return nil
+            default: return nil
+            }
+        }()
+        
+        if preset == "off" {
+            for light in lights {
+                let ids = api.ids(for: light.id)
+                await withTaskGroup(of: Void.self) { group in
+                    for did in ids { group.addTask { await api.setOff(did) } }
+                }
+            }
+            return
+        }
+        
+        guard let pct = brightnessPct else { return }
+        let (kelvin, explain) = ColorTemperatureCalculator.debugKelvin(now: Date(), sunset: sunset)
+        api.log.append(explain)
+        
         for light in lights {
-            await api.applyPreset(groupOrDeviceId: light.id, preset: preset)
+            let ids = api.ids(for: light.id)
+            await withTaskGroup(of: Void.self) { group in
+                for did in ids {
+                    group.addTask { await api.setWhite(did, kelvin: kelvin, brightnessPct: pct) }
+                }
+            }
         }
     }
     
     func applyColor(h: Int, s: Int) async {
+        if let light = selectedLightForColor {
+            api.logAction(room: room.displayName, subject: displayName(for: light), setting: "Color", kelvin: nil)
+        }
         guard let id = selectedLightForColor?.id else { return }
         let ids = api.ids(for: id)
         await withTaskGroup(of: Void.self) { group in
@@ -347,8 +543,14 @@ struct RoomView: View {
         id.hasPrefix("GROUP_")
     }
     
-    func brightnessPct(_ v: Int) -> Int {
-        let pct = Int((Double(v) / 10.0).rounded())
+    /// Map slider value (0...1000) to a perceptual brightness percent (0...100).
+    /// Uses a gamma curve so small slider moves at the low end produce visible dimming.
+    func brightnessPct(fromSliderValue v: Int) -> Int {
+        let x = max(0.0, min(1.0, Double(v) / 1000.0))
+        let gamma = 2.4 // perceptual response curve
+        let y = pow(x, gamma)
+        var pct = Int((y * 100.0).rounded())
+        if v > 0 && pct == 0 { pct = 1 } // ensure a non-zero min when slider isn't at 0
         return max(0, min(100, pct))
     }
     
@@ -388,6 +590,19 @@ struct RoomView: View {
                 let now = Date()
                 self.isNight = (now < sunrise) || (now >= sunset)
                 self.isNightCached = self.isNight
+                
+                let now2 = Date()
+                if now2 < sunrise {
+                    self.nextEventName = "Sunrise"
+                    self.countdownTarget = sunrise
+                } else if now2 < sunset {
+                    self.nextEventName = "Sunset"
+                    self.countdownTarget = sunset
+                } else {
+                    self.nextEventName = "Sunrise"
+                    self.countdownTarget = Calendar.current.date(byAdding: .day, value: 1, to: sunrise)
+                }
+                
                 #if DEBUG
                 print("[SunriseAPI] Night check — beforeSunrise: \(now < sunrise), afterSunset: \(now >= sunset), isNight: \(self.isNight)")
                 print("[SunriseAPI] Now local: \(DateFormatter.localizedString(from: now, dateStyle: .medium, timeStyle: .medium))")
@@ -401,6 +616,7 @@ struct RoomView: View {
             await MainActor.run {
                 self.isNight = Date() >= self.sunset
                 self.isNightCached = self.isNight
+                self.countdownTarget = nil
                 #if DEBUG
                 let df = DateFormatter()
                 df.dateStyle = .medium
@@ -512,7 +728,7 @@ struct RoomColorEditorView: View {
     var onApply: (Double, Double) -> Void
     
     private let hueRows: [Int] = [0, 30, 60, 90, 120, 180, 240, 270, 300] // red, orange, yellow, chartreuse, green, cyan, blue, purple, magenta
-    private let saturationSteps = Array(stride(from: 1000, through: 200, by: -200))
+    private let saturationSteps = [1000, 900, 750, 550, 350]
     
     var body: some View {
         VStack {
@@ -552,7 +768,7 @@ struct RoomColorEditorView: View {
                             .stroke(isSelected ? Color.white : Color.clear, lineWidth: isSelected ? 2 : 0)
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TapButtonStyle())
         }
     }
 }
@@ -568,6 +784,31 @@ public struct GlassStyle: Equatable {
     }
 
     public static let regular = GlassStyle()
+    /// A very light translucent style. Good for background chrome that shouldn't compete.
+    public static let subtle = GlassStyle().tint(Color.white.opacity(0.06))
+    /// A balanced translucent style. Good for cards and panels.
+    public static let medium = GlassStyle().tint(Color.white.opacity(0.10))
+    /// A stronger translucent style. Good for emphasis and headers.
+    public static let prominent = GlassStyle().tint(Color.white.opacity(0.20))
+
+    /// Accent-tinted style for interactive elements.
+    public static let accent = GlassStyle().tint(Color.accentColor.opacity(0.18))
+    /// Success/confirmation tint.
+    public static let success = GlassStyle().tint(Color.green.opacity(0.18))
+    /// Warning/caution tint.
+    public static let warning = GlassStyle().tint(Color.orange.opacity(0.18))
+    /// Destructive/error tint.
+    public static let danger = GlassStyle().tint(Color.red.opacity(0.18))
+
+    /// Interactive variants (stronger shadow) for common presets.
+    public static let regularInteractive = GlassStyle.regular.interactive()
+    public static let subtleInteractive = GlassStyle.subtle.interactive()
+    public static let mediumInteractive = GlassStyle.medium.interactive()
+    public static let prominentInteractive = GlassStyle.prominent.interactive()
+    public static let accentInteractive = GlassStyle.accent.interactive()
+    public static let successInteractive = GlassStyle.success.interactive()
+    public static let warningInteractive = GlassStyle.warning.interactive()
+    public static let dangerInteractive = GlassStyle.danger.interactive()
 
     public func tint(_ color: Color) -> GlassStyle {
         var copy = self
@@ -669,4 +910,3 @@ struct LogSheetView: View {
         }
     }
 }
-

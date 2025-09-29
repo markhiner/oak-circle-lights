@@ -4,10 +4,38 @@
 <dict>
 	<key>SchemeUserState</key>
 	<dict>
+		<key>ParlorControlsWidgetExtension.xcscheme_^#shared#^_</key>
+		<dict>
+			<key>orderHint</key>
+			<integer>1</integer>
+		</dict>
 		<key>lights.xcscheme_^#shared#^_</key>
 		<dict>
 			<key>orderHint</key>
 			<integer>0</integer>
+		</dict>
+	</dict>
+	<key>SuppressBuildableAutocreation</key>
+	<dict>
+		<key>2178907D2E84A2C200EFF405</key>
+		<dict>
+			<key>primary</key>
+			<true/>
+		</dict>
+		<key>21AF16552E7DCDAB00E09AF0</key>
+		<dict>
+			<key>primary</key>
+			<true/>
+		</dict>
+		<key>21AF16622E7DCDAC00E09AF0</key>
+		<dict>
+			<key>primary</key>
+			<true/>
+		</dict>
+		<key>21AF166C2E7DCDAC00E09AF0</key>
+		<dict>
+			<key>primary</key>
+			<true/>
 		</dict>
 	</dict>
 </dict>
