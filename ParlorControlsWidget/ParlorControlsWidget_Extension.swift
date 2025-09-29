@@ -152,7 +152,7 @@ enum ParlorQuickAction: String, AppEnum, CaseDisplayRepresentable {
 
 struct ParlorQuickControlIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Parlor Control"
-    static var openAppWhenRun: Bool = false
+    static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Action")
     var action: ParlorQuickAction?
@@ -169,7 +169,7 @@ struct ParlorQuickControlIntent: WidgetConfigurationIntent {
 
 struct ParlorRunActionIntent: AppIntent {
     static var title: LocalizedStringResource = "Run Parlor Action"
-    static var openAppWhenRun: Bool = false
+    static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Action")
     var action: ParlorQuickAction
@@ -493,54 +493,22 @@ struct ParlorControlsView: View {
 
     @ViewBuilder
     private func control(_ action: Action) -> some View {
-        let intentAction: ParlorQuickAction = {
-            switch action.path {
-            case "high": return .high
-            case "medium": return .medium
-            case "low": return .low
-            case "mood": return .mood
-            case "off": return .off
-            default: return .medium
-            }
-        }()
-
-        if #available(iOS 17.0, *) {
-            Button(intent: ParlorRunActionIntent(action: intentAction)) {
-                VStack(spacing: 4) {
-                    Image(systemName: action.systemName)
-                        .symbolVariant(.fill)
-                        .foregroundStyle(action.path == "off" ? .red : .yellow)
-                        .frame(width: 26, height: 22)
-                    if family != .systemSmall {
-                        Text(action.title)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                    }
+        let url = URL(string: "tuya://parlor/\(action.path)")!
+        Link(destination: url) {
+            VStack(spacing: 4) {
+                Image(systemName: action.systemName)
+                    .symbolVariant(.fill)
+                    .foregroundStyle(action.path == "off" ? .red : .yellow)
+                    .frame(width: 26, height: 22)
+                if family != .systemSmall {
+                    Text(action.title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(8)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            .buttonStyle(.plain)
-        } else {
-            // Fallback for older OS versions: deep link will open the app
-            let url = URL(string: "tuya://parlor?action=\(action.path)")!
-            Link(destination: url) {
-                VStack(spacing: 4) {
-                    Image(systemName: action.systemName)
-                        .symbolVariant(.fill)
-                        .foregroundStyle(action.path == "off" ? .red : .yellow)
-                        .frame(width: 26, height: 22)
-                    if family != .systemSmall {
-                        Text(action.title)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(8)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
+            .frame(maxWidth: .infinity)
+            .padding(8)
+            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
 }
