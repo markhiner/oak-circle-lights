@@ -478,6 +478,26 @@ struct RoomView: View {
             return
         }
         
+        // Special-case Parlor High: force explicit white points (not schedule-based)
+        if preset == "max" && room == .parlor {
+            let kelvinCeilingsAndOthers = 5816
+            let pct = 100
+            let groupIds = ["GROUP_PARLOR_CEILING", "GROUP_PARLOR_TALL", "READING_PLACEHOLDER", "TABLE_PLACEHOLDER"]
+            for gid in groupIds {
+                let ids = api.ids(for: gid)
+                await withTaskGroup(of: Void.self) { group in
+                    for did in ids {
+                        group.addTask { await api.setWhite(did, kelvin: kelvinCeilingsAndOthers, brightnessPct: pct) }
+                    }
+                }
+            }
+            // Parlor spot: 5200K @ 100% regardless of time of day
+            if let spotId = api.devices.first(where: { $0.name == "Parlor spot" })?.id {
+                await api.setWhite(spotId, kelvin: 5200, brightnessPct: pct)
+            }
+            return
+        }
+        
         // Special-case Library Low: Library Table at 9%, Library at 3%
         if preset == "low" && room == .library {
             let (kelvin, explain) = ColorTemperatureCalculator.debugKelvin(now: Date(), sunset: sunset)

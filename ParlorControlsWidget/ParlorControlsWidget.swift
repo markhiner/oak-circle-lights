@@ -4,9 +4,21 @@ import SwiftUI
 struct ParlorEntry: TimelineEntry { let date: Date; let nextEventName: String; let targetDate: Date? }
 
 struct ParlorProvider: TimelineProvider {
+    typealias Entry = ParlorEntry
+
     func placeholder(in context: Context) -> ParlorEntry { ParlorEntry(date: .now, nextEventName: "Sunset", targetDate: Date().addingTimeInterval(3600)) }
+    func snapshot(in context: Context) -> ParlorEntry {
+        var (label, nextDate) = computeNextEvent()
+        if nextDate == nil {
+            let cal = Calendar.current
+            let now = Date()
+            nextDate = cal.nextDate(after: now, matching: DateComponents(minute: 0, second: 0), matchingPolicy: .nextTime) ?? now.addingTimeInterval(3600)
+            label = "Sunset"
+        }
+        return ParlorEntry(date: .now, nextEventName: label, targetDate: nextDate)
+    }
     func getSnapshot(in context: Context, completion: @escaping (ParlorEntry) -> Void) {
-        completion(ParlorEntry(date: .now, nextEventName: "Sunset", targetDate: Date().addingTimeInterval(3600)))
+        completion(snapshot(in: context))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<ParlorEntry>) -> Void) {
         var (label, nextDate) = computeNextEvent()
@@ -93,20 +105,38 @@ struct ParlorControlsView: View {
 
     @ViewBuilder
     private func countdownView() -> some View {
-        if let target = entry.targetDate {
-            VStack {
-                Text("Parlor")
-                    .font(.custom("Heavitas", size: 14))
+        // Always derive a fallback target so the countdown shows even if entry.targetDate is nil
+        let cal = Calendar.current
+        let now = Date()
+        let target = entry.targetDate ?? (cal.nextDate(after: now, matching: DateComponents(minute: 0, second: 0), matchingPolicy: .nextTime) ?? now.addingTimeInterval(3600))
+
+        VStack {
+            Text("Parlor")
+                .font(.custom("Heavitas", size: 14))
+                .foregroundStyle(.white.opacity(0.9))
+
+            let remaining = max(0, target.timeIntervalSinceNow)
+            let finalTen: TimeInterval = 10 * 60
+            let finalHour: TimeInterval = 60 * 60
+
+            let baseColor: Color = remaining <= finalTen ? .orange : (remaining <= finalHour ? .red : .clear)
+            let textColor: Color = remaining <= finalTen ? .red : .white
+            let tint = baseColor.opacity(remaining <= finalTen ? 0.6 : (remaining <= finalHour ? 0.35 : 0.0))
+
+            HStack(spacing: 6) {
+                Image(systemName: entry.nextEventName == "Sunrise" ? "sunrise.fill" : "sunset.fill")
                     .foregroundStyle(.white.opacity(0.9))
-                HStack(spacing: 6) {
-                    Image(systemName: entry.nextEventName == "Sunrise" ? "sunrise.fill" : "sunset.fill")
-                        .foregroundStyle(.white.opacity(0.9))
-                    Text(timerInterval: Date.now...target, countsDown: true)
-                        .monospacedDigit()
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
+                Text(timerInterval: Date.now...target, countsDown: true)
+                    .monospacedDigit()
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(textColor)
             }
+            .padding(8)
+            .background(tint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+            )
         }
     }
 
@@ -175,20 +205,21 @@ struct ParlorControlsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "ParlorControlsWidget", provider: ParlorProvider()) { entry in
             ParlorControlsView(entry: entry)
+                .widgetURL(URL(string: "tuya://parlor"))
         }
         .configurationDisplayName("Parlor Controls")
         .description("Quick parlor lighting controls")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([WidgetFamily.systemSmall, WidgetFamily.systemMedium])
     }
 }
 
-#Preview(as: .systemSmall) {
+#Preview(as: WidgetFamily.systemSmall) {
     ParlorControlsWidget()
 } timeline: {
     ParlorEntry(date: .now, nextEventName: "Sunset", targetDate: Date().addingTimeInterval(3600))
 }
 
-#Preview(as: .systemMedium) {
+#Preview(as: WidgetFamily.systemMedium) {
     ParlorControlsWidget()
 } timeline: {
     ParlorEntry(date: .now, nextEventName: "Sunset", targetDate: Date().addingTimeInterval(3600))

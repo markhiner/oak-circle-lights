@@ -2,6 +2,7 @@ import WidgetKit
 import SwiftUI
 import AppIntents
 import CryptoKit
+import AVFoundation
 
 struct ParlorEntry: TimelineEntry { 
     let date: Date
@@ -163,6 +164,18 @@ struct ParlorQuickControlIntent: WidgetConfigurationIntent {
     func perform() async throws -> some IntentResult {
         let controller = ParlorController()
         await controller.run(action ?? .medium)
+        if let next = await SunEventService.nextEvent() {
+            switch next {
+            case "Sunrise":
+                WidgetSoundPlayer.shared.play("morning.wav")
+            case "Sunset":
+                WidgetSoundPlayer.shared.play("evening.wav")
+            default:
+                break
+            }
+        }
+        // AppIntents doesn't support returning a deep link via `.result(opening:)`.
+        // The app will open because `openAppWhenRun` is true.
         return .result()
     }
 }
@@ -180,7 +193,71 @@ struct ParlorRunActionIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let controller = ParlorController()
         await controller.run(action)
+        if let next = await SunEventService.nextEvent() {
+            switch next {
+            case "Sunrise":
+                WidgetSoundPlayer.shared.play("morning.wav")
+            case "Sunset":
+                WidgetSoundPlayer.shared.play("evening.wav")
+            default:
+                break
+            }
+        }
+        // Deep linking via `.result(opening:)` is not supported; rely on `openAppWhenRun` to foreground the app.
         return .result()
+    }
+}
+
+// MARK: - Sound and Sun Event Helpers
+final class WidgetSoundPlayer {
+    static let shared = WidgetSoundPlayer()
+    private var player: AVAudioPlayer?
+    func play(_ filename: String) {
+        guard let url = Bundle.main.url(forResource: filename, withExtension: nil) else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.ambient)
+            try AVAudioSession.sharedInstance().setActive(true, options: [])
+            player = try AVAudioPlayer(contentsOf: url)
+            player?.prepareToPlay()
+            player?.play()
+        } catch {
+            // ignore audio errors in widget/intent context
+        }
+    }
+}
+
+private struct SunEventService {
+    private struct Response: Decodable {
+        struct Results: Decodable { let sunrise: String; let sunset: String }
+        let results: Results
+        let status: String
+    }
+    static func nextEvent(now: Date = Date()) async -> String? {
+        var components = URLComponents(string: "https://api.sunrise-sunset.org/json")!
+        components.queryItems = [
+            URLQueryItem(name: "lat", value: String(36.6854)),
+            URLQueryItem(name: "lng", value: String(-78.8976)),
+            URLQueryItem(name: "formatted", value: "0")
+        ]
+        guard let url = components.url else { return nil }
+        do {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+            let decoded = try JSONDecoder().decode(Response.self, from: data)
+            guard decoded.status == "OK" else { return nil }
+            let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            func parseISO(_ s: String) -> Date? {
+                if let d = iso.date(from: s) { return d }
+                let fallback = ISO8601DateFormatter(); fallback.formatOptions = [.withInternetDateTime]
+                return fallback.date(from: s)
+            }
+            guard let sunrise = parseISO(decoded.results.sunrise), let sunset = parseISO(decoded.results.sunset) else { return nil }
+            if now < sunrise { return "Sunrise" }
+            if now < sunset  { return "Sunset" }
+            return "Sunrise" // next day's sunrise
+        } catch {
+            return nil
+        }
     }
 }
 
@@ -345,8 +422,9 @@ final class ParlorController {
                     for did in ids(for: gid) { group.addTask { await self.setWhite(did, kelvin: kelvin, brightnessPct: pct) } }
                 }
             }
+            // Override spot to 5200K @ 100% regardless of time of day
             if let did = parlorIDs["Parlor spot"] {
-                await self.setWhite(did, kelvin: kelvin, brightnessPct: pct)
+                await self.setWhite(did, kelvin: 5200, brightnessPct: 100)
             }
         case .medium:
             await runParlorMedium()
@@ -362,24 +440,24 @@ final class ParlorController {
         for did in ids(for: "GROUP_PARLOR_CEILING") { await setOff(did) }
         await withTaskGroup(of: Void.self) { group in
             if let did = parlorIDs["Parlor spot"] { group.addTask { await self.setColour(did, h: 118, s: 610, v: 1000) } }
-            if let did = parlorIDs["Parlor Tall"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 15) } }
-            if let did = parlorIDs["Parlor Tall 2"] { group.addTask { await self.setWhite(did, kelvin: 4379, brightnessPct: 15) } }
-            if let did = parlorIDs["Parlor Table"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 18) } }
-            if let did = parlorIDs["Parlor Reading"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 23) } }
+            if let did = parlorIDs["Parlor Tall"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 5) } } // White: 3000K @ 5%
+            if let did = parlorIDs["Parlor Tall 2"] { group.addTask { await self.setWhite(did, kelvin: 4379, brightnessPct: 5) } } // White: 4379K @ 5%
+            if let did = parlorIDs["Parlor Table"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 15) } } // White: 3000K @ 15%
+            if let did = parlorIDs["Parlor Reading"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 15) } } // White: 3000K @ 15%
         }
     }
 
     private func runParlorMedium() async {
         await withTaskGroup(of: Void.self) { group in
-            if let did = parlorIDs["Parlor Tall"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 30) } }
-            if let did = parlorIDs["Parlor Tall 2"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 31) } }
-            if let did = parlorIDs["Parlor Ceiling 2"] { group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) } }
-            if let did = parlorIDs["Parlor Ceiling 3"] { group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) } }
-            if let did = parlorIDs["Parlor Ceiling 4"] { group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) } }
-            if let did = parlorIDs["Parlor Ceiling 5"] { group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) } }
-            if let did = parlorIDs["Parlor spot"] { group.addTask { await self.setWhite(did, kelvin: 4083, brightnessPct: 30) } }
-            if let did = parlorIDs["Parlor Table"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 30) } }
-            if let did = parlorIDs["Parlor Reading"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 35) } }
+            if let did = parlorIDs["Parlor Tall"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 20) } }   // White: 3000K @ 20%
+            if let did = parlorIDs["Parlor Tall 2"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 20) } } // White: 3000K @ 20%
+            if let did = parlorIDs["Parlor Ceiling 2"] { group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 20) } } // White: 3517K @ 20%
+            if let did = parlorIDs["Parlor Ceiling 3"] { group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 20) } } // White: 3517K @ 20%
+            if let did = parlorIDs["Parlor Ceiling 4"] { group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 20) } } // White: 3517K @ 20%
+            if let did = parlorIDs["Parlor Ceiling 5"] { group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 20) } } // White: 3517K @ 20%
+            if let did = parlorIDs["Parlor spot"] { group.addTask { await self.setWhite(did, kelvin: 4083, brightnessPct: 50) } }       // White: 4083K @ 50%
+            if let did = parlorIDs["Parlor Table"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 35) } }      // White: 3000K @ 35%
+            if let did = parlorIDs["Parlor Reading"] { group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 35) } }    // White: 3000K @ 35%
         }
     }
 
@@ -392,8 +470,8 @@ final class ParlorController {
             if let did = parlorIDs["Parlor Tall 2"] { group.addTask { await self.setColour(did, h: 40,  s: 550, v: 550) } }
             if let did = parlorIDs["Parlor Ceiling 3"] { group.addTask { await self.setColour(did, h: 36,  s: 350, v: 350) } }
             if let did = parlorIDs["Parlor Ceiling 5"] { group.addTask { await self.setColour(did, h: 248, s: 500, v: 1000) } }
-            if let did = parlorIDs["Parlor Reading"] { group.addTask { await self.setColour(did, h: 245, s: 400, v: 1000) } }
-            if let did = parlorIDs["Parlor Table"] { group.addTask { await self.setColour(did, h: 252, s: 400, v: 1000) } }
+            if let did = parlorIDs["Parlor Reading"] { group.addTask { await self.setColour(did, h: 32,  s: 550, v: 550) } }
+            if let did = parlorIDs["Parlor Table"] { group.addTask { await self.setColour(did, h: 32,  s: 550, v: 550) } }
             if let did = parlorIDs["Parlor Ceiling 1"] { group.addTask { await self.setWhite(did, kelvin: 5816, brightnessPct: 50) } }
         }
     }
@@ -493,22 +571,54 @@ struct ParlorControlsView: View {
 
     @ViewBuilder
     private func control(_ action: Action) -> some View {
-        let url = URL(string: "tuya://parlor/\(action.path)")!
-        Link(destination: url) {
-            VStack(spacing: 4) {
-                Image(systemName: action.systemName)
-                    .symbolVariant(.fill)
-                    .foregroundStyle(action.path == "off" ? .red : .yellow)
-                    .frame(width: 26, height: 22)
-                if family != .systemSmall {
-                    Text(action.title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
+        let intentAction: ParlorQuickAction = {
+            switch action.path {
+            case "high": return .high
+            case "medium": return .medium
+            case "low": return .low
+            case "mood": return .mood
+            case "off": return .off
+            default: return .medium
             }
-            .frame(maxWidth: .infinity)
-            .padding(8)
-            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }()
+
+        if #available(iOS 17.0, *) {
+            Button(intent: ParlorRunActionIntent(action: intentAction)) {
+                VStack(spacing: 4) {
+                    Image(systemName: action.systemName)
+                        .symbolVariant(.fill)
+                        .foregroundStyle(action.path == "off" ? .red : .yellow)
+                        .frame(width: 26, height: 22)
+                    if family != .systemSmall {
+                        Text(action.title)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(8)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        } else {
+            // Fallback for older OS versions: deep link will open the app
+            let url = URL(string: "tuya://parlor/\(action.path)")!
+            Link(destination: url) {
+                VStack(spacing: 4) {
+                    Image(systemName: action.systemName)
+                        .symbolVariant(.fill)
+                        .foregroundStyle(action.path == "off" ? .red : .yellow)
+                        .frame(width: 26, height: 22)
+                    if family != .systemSmall {
+                        Text(action.title)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(8)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
         }
     }
 }

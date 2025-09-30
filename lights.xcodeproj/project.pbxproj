@@ -14,6 +14,7 @@
 		217890812E84A2C300EFF405 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 217890802E84A2C200EFF405 /* WidgetKit.framework */; };
 		217890832E84A2C300EFF405 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 217890822E84A2C300EFF405 /* SwiftUI.framework */; };
 		217890922E84A2C300EFF405 /* ParlorControlsWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2178907E2E84A2C200EFF405 /* ParlorControlsWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		219205382E8B20A100BBCB61 /* NotificationScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 219205372E8B20A100BBCB61 /* NotificationScheduler.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -62,6 +63,7 @@
 		2178907E2E84A2C200EFF405 /* ParlorControlsWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ParlorControlsWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		217890802E84A2C200EFF405 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		217890822E84A2C300EFF405 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		219205372E8B20A100BBCB61 /* NotificationScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationScheduler.swift; sourceTree = "<group>"; };
 		21AF16562E7DCDAB00E09AF0 /* lights.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = lights.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		21AF16632E7DCDAC00E09AF0 /* lightsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = lightsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		21AF166D2E7DCDAC00E09AF0 /* lightsUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = lightsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -190,6 +192,7 @@
 				217890842E84A2C300EFF405 /* ParlorControlsWidget */,
 				2178907F2E84A2C200EFF405 /* Frameworks */,
 				21AF16572E7DCDAB00E09AF0 /* Products */,
+				219205372E8B20A100BBCB61 /* NotificationScheduler.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -397,6 +400,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				219205382E8B20A100BBCB61 /* NotificationScheduler.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

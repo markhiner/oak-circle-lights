@@ -504,8 +504,8 @@ final class TuyaService: ObservableObject {
             if let did = id("Parlor Tall 2") { group.addTask { await self.setColour(did, h: 40,  s: 550, v: 550) } }
             if let did = id("Parlor Ceiling 3") { group.addTask { await self.setColour(did, h: 36,  s: 350, v: 350) } }
             if let did = id("Parlor Ceiling 5") { group.addTask { await self.setColour(did, h: 248, s: 500, v: 1000) } }
-            if let did = id("Parlor Reading") { group.addTask { await self.setColour(did, h: 245, s: 400, v: 1000) } }
-            if let did = id("Parlor Table") { group.addTask { await self.setColour(did, h: 252, s: 400, v: 1000) } }
+            if let did = id("Parlor Reading") { group.addTask { await self.setColour(did, h: 32,  s: 550, v: 550) } }
+            if let did = id("Parlor Table") { group.addTask { await self.setColour(did, h: 32,  s: 550, v: 550) } }
             if let did = id("Parlor Ceiling 1") { group.addTask { await self.setWhite(did, kelvin: 5816, brightnessPct: 50) } }
         }
     }
@@ -529,16 +529,20 @@ final class TuyaService: ObservableObject {
                 group.addTask { await self.setColour(did, h: 118, s: 610, v: 1000) }
             }
             if let did = id("Parlor Tall") {
-                // White: 3000K @ 103%
-                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 103) }
+                // White: 3000K @ 5%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 5) }
             }
             if let did = id("Parlor Tall 2") {
-                // White: 4379K @ 98%
-                group.addTask { await self.setWhite(did, kelvin: 4379, brightnessPct: 98) }
+                // White: 4379K @ 5%
+                group.addTask { await self.setWhite(did, kelvin: 4379, brightnessPct: 5) }
             }
             if let did = id("Parlor Table") {
-                // White: 3000K @ 94%
-                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 94) }
+                // White: 3000K @ 15%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 15) }
+            }
+            if let did = id("Parlor Reading") {
+                // White: 3000K @ 15%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 15) }
             }
         }
     }
@@ -550,36 +554,36 @@ final class TuyaService: ObservableObject {
         // Per-device white settings for Parlor Medium
         await withTaskGroup(of: Void.self) { group in
             if let did = id("Parlor Tall") {
-                // White: 3000K @ 30%
-                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 30) }
+                // White: 3000K @ 20%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 20) }
             }
             if let did = id("Parlor Tall 2") {
-                // White: 3000K @ 31%
-                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 31) }
+                // White: 3000K @ 20%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 20) }
             }
             if let did = id("Parlor Ceiling 2") {
-                // White: 3517K @ 30%
-                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) }
+                // White: 3517K @ 20%
+                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 20) }
             }
             if let did = id("Parlor Ceiling 3") {
-                // White: 3517K @ 30%
-                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) }
+                // White: 3517K @ 20%
+                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 20) }
             }
             if let did = id("Parlor Ceiling 4") {
-                // White: 3517K @ 30%
-                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) }
+                // White: 3517K @ 20%
+                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 20) }
             }
             if let did = id("Parlor Ceiling 5") {
-                // White: 3517K @ 30%
-                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 30) }
+                // White: 3517K @ 20%
+                group.addTask { await self.setWhite(did, kelvin: 3517, brightnessPct: 20) }
             }
             if let did = id("Parlor spot") {
-                // White: 4083K @ 30%
-                group.addTask { await self.setWhite(did, kelvin: 4083, brightnessPct: 30) }
+                // White: 4083K @ 50%
+                group.addTask { await self.setWhite(did, kelvin: 4083, brightnessPct: 50) }
             }
             if let did = id("Parlor Table") {
-                // White: 3000K @ 30%
-                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 30) }
+                // White: 3000K @ 35%
+                group.addTask { await self.setWhite(did, kelvin: 3000, brightnessPct: 35) }
             }
             if let did = id("Parlor Reading") {
                 // White: 3000K @ 35%
@@ -716,7 +720,10 @@ struct ContentView: View {
         .background(Color(.sRGB, red: 28/255, green: 33/255, blue: 41/255, opacity: 0.12))
         .tint(AppTextColor)
         .buttonStyle(TapButtonStyle())
-        .task { await api.refreshDevices() }
+        .task {
+            await api.refreshDevices()
+            await NotificationScheduler.scheduleSunEvents()
+        }
         .onChange(of: scenePhase) { newPhase in
             if newPhase == .active {
                 Task { await api.refreshDevices() }
@@ -766,6 +773,9 @@ struct ContentView: View {
                         group.addTask { await api.setWhite(did, kelvin: kelvin, brightnessPct: pct) }
                     }
                 }
+            }
+            if let spotId = api.devices.first(where: { $0.name == "Parlor spot" })?.id {
+                await api.setWhite(spotId, kelvin: 5200, brightnessPct: pct)
             }
             return
         case "mood":
