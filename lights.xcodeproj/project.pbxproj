@@ -7,10 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		214313F92E80C291003B4FDD /* Hurricane-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 214313F82E80C291003B4FDD /* Hurricane-Regular.ttf */; };
-		214313FB2E80C2C1003B4FDD /* Heavitas.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 214313FA2E80C2C1003B4FDD /* Heavitas.ttf */; };
-		214314052E80C660003B4FDD /* Heavitas.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 214314042E80C660003B4FDD /* Heavitas.ttf */; };
-		214314072E80C697003B4FDD /* Hurricane-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 214314062E80C697003B4FDD /* Hurricane-Regular.ttf */; };
 		217890812E84A2C300EFF405 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 217890802E84A2C200EFF405 /* WidgetKit.framework */; };
 		217890832E84A2C300EFF405 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 217890822E84A2C300EFF405 /* SwiftUI.framework */; };
 		217890922E84A2C300EFF405 /* ParlorControlsWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2178907E2E84A2C200EFF405 /* ParlorControlsWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -56,10 +52,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		214313F82E80C291003B4FDD /* Hurricane-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Hurricane-Regular.ttf"; sourceTree = "<group>"; };
-		214313FA2E80C2C1003B4FDD /* Heavitas.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Heavitas.ttf; sourceTree = "<group>"; };
-		214314042E80C660003B4FDD /* Heavitas.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Heavitas.ttf; sourceTree = "<group>"; };
-		214314062E80C697003B4FDD /* Hurricane-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Hurricane-Regular.ttf"; sourceTree = "<group>"; };
 		2178907E2E84A2C200EFF405 /* ParlorControlsWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ParlorControlsWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		217890802E84A2C200EFF405 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		217890822E84A2C300EFF405 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
@@ -182,10 +174,6 @@
 		21AF164D2E7DCDAB00E09AF0 = {
 			isa = PBXGroup;
 			children = (
-				214314042E80C660003B4FDD /* Heavitas.ttf */,
-				214313F82E80C291003B4FDD /* Hurricane-Regular.ttf */,
-				214313FA2E80C2C1003B4FDD /* Heavitas.ttf */,
-				214314062E80C697003B4FDD /* Hurricane-Regular.ttf */,
 				21AF16582E7DCDAB00E09AF0 /* lights */,
 				21AF16662E7DCDAC00E09AF0 /* lightsTests */,
 				21AF16702E7DCDAC00E09AF0 /* lightsUITests */,
@@ -365,10 +353,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				214313FB2E80C2C1003B4FDD /* Heavitas.ttf in Resources */,
-				214314072E80C697003B4FDD /* Hurricane-Regular.ttf in Resources */,
-				214313F92E80C291003B4FDD /* Hurricane-Regular.ttf in Resources */,
-				214314052E80C660003B4FDD /* Heavitas.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

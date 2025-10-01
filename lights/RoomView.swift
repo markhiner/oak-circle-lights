@@ -14,6 +14,7 @@ struct RoomView: View {
     @AppStorage("isNightCached") private var isNightCached: Bool = false
     
     @State private var selectedLightForColor: RoomLight? = nil
+    @State private var selectedLightForDimmer: RoomLight? = nil
     @State private var showingLogSheet: Bool = false
     
     private let latitude: Double = 36.6854
@@ -57,6 +58,23 @@ struct RoomView: View {
         .sheet(item: $selectedLightForColor) { selected in
             ColorEditorSheet(light: selected) { hue, sat in
                 Task { await applyColor(h: Int(hue), s: Int(sat)) }
+            }
+            .presentationDetents([.medium])
+            .presentationBackground(.thinMaterial)
+        }
+        .sheet(item: $selectedLightForDimmer) { selected in
+            DimmerSheet(light: selected, initialPercent: brightnessPct(fromSliderValue: selected.brightness)) { pct in
+                Task {
+                    let kelvin = ColorTemperatureCalculator.kelvin(now: Date(), sunset: sunset)
+                    let ids = api.ids(for: selected.id)
+                    let subjectName = displayName(for: selected)
+                    api.logAction(room: room.displayName, subject: subjectName, setting: "\(pct)%", kelvin: kelvin, percent: pct)
+                    await withTaskGroup(of: Void.self) { group in
+                        for did in ids {
+                            group.addTask { await api.setWhite(did, kelvin: kelvin, brightnessPct: pct) }
+                        }
+                    }
+                }
             }
             .presentationDetents([.medium])
             .presentationBackground(.thinMaterial)
@@ -155,53 +173,123 @@ struct RoomView: View {
     @ViewBuilder
     private func countdownInline() -> some View {
         if let target = countdownTarget {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let remaining = max(0, target.timeIntervalSince(context.date))
-                let finalTen: TimeInterval = 10 * 60
-                let finalHour: TimeInterval = 60 * 60
+            CountdownInlineView(initialTarget: target, nextEventName: nextEventName, sunrise: sunrise, sunset: sunset)
+        } else {
+            EmptyView()
+        }
+    }
 
-                let baseColor: Color = remaining <= finalTen ? .orange : (remaining <= finalHour ? .red : .white.opacity(0.08))
-                let textColor: Color = remaining <= finalTen ? .red : .white
+private struct CountdownInlineView: View {
+    let initialTarget: Date
+    let nextEventName: String
+    let sunrise: Date
+    let sunset: Date
 
-                // Pulse the tint based on time
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            content(now: context.date)
+        }
+    }
+
+    private func content(now: Date) -> some View {
+        let originalTarget = initialTarget
+        let finalTen: TimeInterval = 10 * 60
+        let finalHour: TimeInterval = 60 * 60
+
+        // Determine display mode: countdown, count-up (for 1 hour), or reset to next event countdown
+        var displayTarget: Date = originalTarget
+        var displayEventName: String = nextEventName
+        var isCountingUp: Bool = false
+        var countUpElapsed: TimeInterval = 0
+
+        if now >= originalTarget {
+            let elapsed = now.timeIntervalSince(originalTarget)
+            if elapsed <= finalHour {
+                // Count up for the next hour
+                isCountingUp = true
+                countUpElapsed = elapsed
+            } else {
+                // After one hour, reset to next event countdown
+                if nextEventName == "Sunrise" {
+                    if now < sunset {
+                        displayTarget = sunset
+                        displayEventName = "Sunset"
+                    } else {
+                        displayTarget = Calendar.current.date(byAdding: .day, value: 1, to: sunrise) ?? originalTarget.addingTimeInterval(24*3600)
+                        displayEventName = "Sunrise"
+                    }
+                } else { // last event was Sunset → next is tomorrow's Sunrise
+                    displayTarget = Calendar.current.date(byAdding: .day, value: 1, to: sunrise) ?? originalTarget.addingTimeInterval(24*3600)
+                    displayEventName = "Sunrise"
+                }
+            }
+        }
+
+        // Colors and tint
+        let remaining = max(0, displayTarget.timeIntervalSince(now))
+        let baseColor: Color = remaining <= finalTen ? .orange : (remaining <= finalHour ? .red : .white.opacity(0.08))
+        let textColor: Color = isCountingUp ? .white : (remaining <= finalTen ? .red : .white)
+
+        // Pulse tint for countdown; fixed tint for count-up
+        let tint: Color = {
+            if isCountingUp {
+                // Sunrise → yellow; Sunset → deep blue (slightly lighter than navy)
+                if displayEventName == "Sunrise" {
+                    return Color.accentYellow.opacity(0.45)
+                } else {
+                    return Color(.sRGB, red: 16/255, green: 24/255, blue: 64/255, opacity: 0.50)
+                }
+            } else {
                 let period: Double = 2.0
-                let t = context.date.timeIntervalSinceReferenceDate
+                let t = now.timeIntervalSinceReferenceDate
                 let phase = (sin((2.0 * Double.pi / period) * t) + 1.0) * 0.5 // 0...1
                 let baseOpacity: Double = remaining <= finalTen ? 0.35 : (remaining <= finalHour ? 0.22 : 0.10)
                 let amplitude: Double = remaining <= finalTen ? 0.35 : (remaining <= finalHour ? 0.22 : 0.06)
-                let tint = baseColor.opacity(baseOpacity + amplitude * phase)
+                return baseColor.opacity(baseOpacity + amplitude * phase)
+            }
+        }()
 
-                HStack(spacing: 6) {
-                    Image(systemName: nextEventName == "Sunrise" ? "sunrise.fill" : "sunset.fill")
-                        .foregroundStyle(.accentYellow)
-                        .font(.system(size: 14, weight: .semibold))
+        return HStack(spacing: 6) {
+            Image(systemName: displayEventName == "Sunrise" ? "sunrise.fill" : "sunset.fill")
+                .foregroundStyle(.accentYellow)
+                .font(.system(size: 14, weight: .semibold))
 
-                    let remainingInt = max(0, Int(remaining))
-                    let hours = remainingInt / 3600
-                    let minutes = (remainingInt % 3600) / 60
-                    let seconds = remainingInt % 60
-                    Text(String(format: "%02d:%02d:%02d", hours, minutes, seconds))
-                        .monospacedDigit()
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(textColor)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(
-                    RoundedRectangle(cornerRadius: 999, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 999, style: .continuous)
-                                .stroke(Color.white.opacity(0.24), lineWidth: 1.5)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 999, style: .continuous)
-                                .fill(tint)
-                        )
-                )
+            if isCountingUp {
+                let elapsedInt = max(0, Int(countUpElapsed))
+                let hours = elapsedInt / 3600
+                let minutes = (elapsedInt % 3600) / 60
+                let seconds = elapsedInt % 60
+                Text(String(format: "+%02d:%02d:%02d", hours, minutes, seconds))
+                    .monospacedDigit()
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(textColor)
+            } else {
+                let remainingInt = max(0, Int(remaining))
+                let hours = remainingInt / 3600
+                let minutes = (remainingInt % 3600) / 60
+                let seconds = remainingInt % 60
+                Text(String(format: "%02d:%02d:%02d", hours, minutes, seconds))
+                    .monospacedDigit()
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(textColor)
             }
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 999, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 999, style: .continuous)
+                        .stroke(Color.white.opacity(0.24), lineWidth: 1.5)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 999, style: .continuous)
+                        .fill(tint)
+                )
+        )
     }
+}
     
     @ViewBuilder
     private var sceneControls: some View {
@@ -362,38 +450,105 @@ struct RoomView: View {
                     ZStack {
                         Circle()
                             .fill(Color.clear)
-                            .glassEffect(.regular.tint(.white.opacity(0.10)).interactive(), in: .circle)
+                            .glassEffect(.regular.tint(.white.opacity(0.12)).interactive(), in: .circle)
                             .overlay(
-                                Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
                             )
-                        Image(systemName: "paintpalette")
+                            // Specular rim highlight
+                            .overlay(
+                                Circle()
+                                    .stroke(
+                                        LinearGradient(colors: [Color.white.opacity(0.7), Color.white.opacity(0.2), Color.clear],
+                                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                                        lineWidth: 1.5
+                                    )
+                                    .blendMode(.screen)
+                                    .opacity(0.6)
+                            )
+                            // Soft gloss on the top-left
+                            .overlay(
+                                Circle()
+                                    .fill(
+                                        LinearGradient(colors: [Color.white.opacity(0.28), Color.clear],
+                                                       startPoint: .topLeading, endPoint: .center)
+                                    )
+                                    .blur(radius: 0.8)
+                                    .padding(1)
+                                    .allowsHitTesting(false)
+                            )
+                            // Subtle bottom shading to enhance depth
+                            .overlay(
+                                Circle()
+                                    .stroke(
+                                        LinearGradient(colors: [Color.clear, Color.black.opacity(0.25)],
+                                                       startPoint: .top, endPoint: .bottom),
+                                        lineWidth: 2
+                                    )
+                                    .blendMode(.multiply)
+                                    .opacity(0.6)
+                            )
+                        Image("colorWheel")
+                            .resizable()
+                            .scaledToFit()
+                            .padding(8)
+                    }
+                    .frame(width: 38, height: 38)
+                }
+                .buttonStyle(TapButtonStyle())
+
+                // Dimmer button (same size/style as color)
+                Button {
+                    selectedLightForDimmer = light.wrappedValue
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(Color.clear)
+                            .glassEffect(.regular.tint(.white.opacity(0.12)).interactive(), in: .circle)
+                            // Specular rim highlight
+                            .overlay(
+                                Circle()
+                                    .stroke(
+                                        LinearGradient(colors: [Color.white.opacity(0.7), Color.white.opacity(0.2), Color.clear],
+                                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                                        lineWidth: 1.5
+                                    )
+                                    .blendMode(.screen)
+                                    .opacity(0.6)
+                            )
+                            // Soft gloss on the top-left
+                            .overlay(
+                                Circle()
+                                    .fill(
+                                        LinearGradient(colors: [Color.white.opacity(0.28), Color.clear],
+                                                       startPoint: .topLeading, endPoint: .center)
+                                    )
+                                    .blur(radius: 0.8)
+                                    .padding(1)
+                                    .allowsHitTesting(false)
+                            )
+                            // Subtle bottom shading to enhance depth
+                            .overlay(
+                                Circle()
+                                    .stroke(
+                                        LinearGradient(colors: [Color.clear, Color.black.opacity(0.25)],
+                                                       startPoint: .top, endPoint: .bottom),
+                                        lineWidth: 2
+                                    )
+                                    .blendMode(.multiply)
+                                    .opacity(0.6)
+                            )
+                        Image(systemName: selectedLightForDimmer?.id == light.wrappedValue.id ? "dial.low.fill" : "dial.low")
                             .foregroundStyle(.white)
                             .font(.system(size: 18, weight: .semibold))
                     }
                     .frame(width: 38, height: 38)
                 }
                 .buttonStyle(TapButtonStyle())
+                .sensoryFeedback(.selection, trigger: selectedLightForDimmer?.id == light.wrappedValue.id)
             }
             
-            Slider(value: Binding(
-                get: { Double(light.brightness.wrappedValue) },
-                set: { newVal in
-                    light.brightness.wrappedValue = Int(newVal)
-                    if light.isOn.wrappedValue {
-                        Task {
-                            let kelvin = ColorTemperatureCalculator.kelvin(now: Date(), sunset: sunset)
-                            let ids = api.ids(for: light.wrappedValue.id)
-                            let pct = brightnessPct(fromSliderValue: light.brightness.wrappedValue)
-                            let subjectName = displayName(for: light.wrappedValue)
-                            let pctForLog = brightnessPct(fromSliderValue: light.brightness.wrappedValue)
-                            api.logAction(room: room.displayName, subject: subjectName, setting: "\(pctForLog)%", kelvin: kelvin, percent: pctForLog)
-                            for id in ids {
-                                await api.setWhite(id, kelvin: kelvin, brightnessPct: pct)
-                            }
-                        }
-                    }
-                }
-            ), in: 0...1000)
+            // Removed the inline Slider for brightness
+            
         }
     }
     
@@ -793,6 +948,63 @@ struct RoomColorEditorView: View {
     }
 }
 
+struct DimmerSheet: View {
+    let light: RoomLight
+    let initialPercent: Int
+    var onApply: (Int) -> Void
+
+    @State private var sliderValue: Double = 0
+
+    private let stops: [Int] = [2, 20, 40, 60, 80, 100]
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Brightness")
+                .font(.headline)
+                .foregroundStyle(.tint)
+
+            Slider(value: Binding(
+                get: { sliderValue },
+                set: { sliderValue = $0 }
+            ), in: 0...100, onEditingChanged: { editing in
+                if !editing {
+                    let snapped = snapPercent(Int(round(sliderValue)))
+                    sliderValue = Double(snapped)
+                    onApply(snapped)
+                }
+            })
+            .tint(Color.accentColor)
+
+            HStack {
+                ForEach(stops, id: \.self) { pct in
+                    Text("\(pct)%")
+                        .font(.caption2)
+                        .foregroundStyle(.tint)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .padding()
+        .onAppear {
+            sliderValue = Double(initialPercent)
+        }
+        .background(.ultraThinMaterial)
+    }
+
+    private func snapPercent(_ p: Int) -> Int {
+        var best = stops.first ?? 0
+        var bestDist = Int.max
+        for v in stops {
+            let d = abs(v - p)
+            if d < bestDist {
+                bestDist = d
+                best = v
+            }
+        }
+        return best
+    }
+}
+
 // GlassEffect: lightweight fallback implementation for legibility
 public struct GlassStyle: Equatable {
     public var tintColor: Color? = nil
@@ -850,48 +1062,45 @@ public enum GlassShape: Equatable {
 
 extension View {
     func glassEffect(_ style: GlassStyle = .regular, in shape: GlassShape = .rect(cornerRadius: 20)) -> some View {
-        self.background(
-            Group {
-                switch shape {
-                case .rect(let radius):
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                                .stroke(Color.white.opacity(0.12), lineWidth: 1)
-                        )
-                        .overlay(
-                            Group {
-                                if let tint = style.tintColor {
-                                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                                        .fill(tint)
-                                }
+        self.background(alignment: .center) {
+            if case .rect(let radius) = shape {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+                    .overlay(
+                        Group {
+                            if let tint = style.tintColor {
+                                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                                    .fill(tint)
                             }
-                        )
-                        .shadow(color: Color.black.opacity(style.isInteractive ? 0.12 : 0.08),
-                                radius: style.isInteractive ? 12 : 8,
-                                x: 0,
-                                y: style.isInteractive ? 8 : 6)
-                case .circle:
-                    Circle()
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            Circle().stroke(Color.white.opacity(0.12), lineWidth: 1)
-                        )
-                        .overlay(
-                            Group {
-                                if let tint = style.tintColor {
-                                    Circle().fill(tint)
-                                }
+                        }
+                    )
+                    .shadow(color: Color.black.opacity(style.isInteractive ? 0.12 : 0.08),
+                            radius: style.isInteractive ? 12 : 8,
+                            x: 0,
+                            y: style.isInteractive ? 8 : 6)
+            } else {
+                Circle()
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        Circle().stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+                    .overlay(
+                        Group {
+                            if let tint = style.tintColor {
+                                Circle().fill(tint)
                             }
-                        )
-                        .shadow(color: Color.black.opacity(style.isInteractive ? 0.12 : 0.08),
-                                radius: style.isInteractive ? 10 : 6,
-                                x: 0,
-                                y: style.isInteractive ? 6 : 4)
-                }
+                        }
+                    )
+                    .shadow(color: Color.black.opacity(style.isInteractive ? 0.12 : 0.08),
+                            radius: style.isInteractive ? 10 : 6,
+                            x: 0,
+                            y: style.isInteractive ? 6 : 4)
             }
-        )
+        }
     }
 }
 
@@ -930,3 +1139,4 @@ struct LogSheetView: View {
         }
     }
 }
+
