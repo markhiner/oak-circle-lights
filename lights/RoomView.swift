@@ -448,51 +448,14 @@ private struct CountdownInlineView: View {
                     selectedLightForColor = light.wrappedValue
                 } label: {
                     ZStack {
-                        Circle()
-                            .fill(Color.clear)
-                            .glassEffect(.regular.tint(.white.opacity(0.12)).interactive(), in: .circle)
-                            .overlay(
-                                Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
-                            )
-                            // Specular rim highlight
-                            .overlay(
-                                Circle()
-                                    .stroke(
-                                        LinearGradient(colors: [Color.white.opacity(0.7), Color.white.opacity(0.2), Color.clear],
-                                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                                        lineWidth: 1.5
-                                    )
-                                    .blendMode(.screen)
-                                    .opacity(0.6)
-                            )
-                            // Soft gloss on the top-left
-                            .overlay(
-                                Circle()
-                                    .fill(
-                                        LinearGradient(colors: [Color.white.opacity(0.28), Color.clear],
-                                                       startPoint: .topLeading, endPoint: .center)
-                                    )
-                                    .blur(radius: 0.8)
-                                    .padding(1)
-                                    .allowsHitTesting(false)
-                            )
-                            // Subtle bottom shading to enhance depth
-                            .overlay(
-                                Circle()
-                                    .stroke(
-                                        LinearGradient(colors: [Color.clear, Color.black.opacity(0.25)],
-                                                       startPoint: .top, endPoint: .bottom),
-                                        lineWidth: 2
-                                    )
-                                    .blendMode(.multiply)
-                                    .opacity(0.6)
-                            )
+                        GlassCircleBackground3D(tint: Color.white.opacity(0.12))
                         Image("colorWheel")
                             .resizable()
                             .scaledToFit()
-                            .padding(8)
+                            .padding(5)
                     }
-                    .frame(width: 38, height: 38)
+                    .compositingGroup()
+                    .frame(width: 24, height: 24)
                 }
                 .buttonStyle(TapButtonStyle())
 
@@ -501,47 +464,13 @@ private struct CountdownInlineView: View {
                     selectedLightForDimmer = light.wrappedValue
                 } label: {
                     ZStack {
-                        Circle()
-                            .fill(Color.clear)
-                            .glassEffect(.regular.tint(.white.opacity(0.12)).interactive(), in: .circle)
-                            // Specular rim highlight
-                            .overlay(
-                                Circle()
-                                    .stroke(
-                                        LinearGradient(colors: [Color.white.opacity(0.7), Color.white.opacity(0.2), Color.clear],
-                                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                                        lineWidth: 1.5
-                                    )
-                                    .blendMode(.screen)
-                                    .opacity(0.6)
-                            )
-                            // Soft gloss on the top-left
-                            .overlay(
-                                Circle()
-                                    .fill(
-                                        LinearGradient(colors: [Color.white.opacity(0.28), Color.clear],
-                                                       startPoint: .topLeading, endPoint: .center)
-                                    )
-                                    .blur(radius: 0.8)
-                                    .padding(1)
-                                    .allowsHitTesting(false)
-                            )
-                            // Subtle bottom shading to enhance depth
-                            .overlay(
-                                Circle()
-                                    .stroke(
-                                        LinearGradient(colors: [Color.clear, Color.black.opacity(0.25)],
-                                                       startPoint: .top, endPoint: .bottom),
-                                        lineWidth: 2
-                                    )
-                                    .blendMode(.multiply)
-                                    .opacity(0.6)
-                            )
+                        GlassCircleBackground3D(tint: Color.white.opacity(0.12))
                         Image(systemName: selectedLightForDimmer?.id == light.wrappedValue.id ? "dial.low.fill" : "dial.low")
                             .foregroundStyle(.white)
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                     }
-                    .frame(width: 38, height: 38)
+                    .compositingGroup()
+                    .frame(width: 24, height: 24)
                 }
                 .buttonStyle(TapButtonStyle())
                 .sensoryFeedback(.selection, trigger: selectedLightForDimmer?.id == light.wrappedValue.id)
@@ -1101,6 +1030,60 @@ extension View {
                             y: style.isInteractive ? 6 : 4)
             }
         }
+    }
+}
+
+private struct GlassCircleBackground3D: View {
+    var tint: Color = Color.white.opacity(0.12)
+
+    var body: some View {
+        ZStack {
+            // Base material + tint
+            Circle()
+                .fill(.ultraThinMaterial)
+                .overlay(Circle().fill(tint))
+                .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.25), radius: 8, x: 0, y: 5)
+
+            // Inner shadow for depth
+            Circle()
+                .stroke(Color.black.opacity(0.38), lineWidth: 8)
+                .blur(radius: 6)
+                .offset(y: 2)
+                .mask(Circle().stroke(lineWidth: 8))
+
+            // Specular rim highlight
+            Circle()
+                .stroke(
+                    LinearGradient(colors: [Color.white.opacity(0.95), Color.white.opacity(0.3), Color.clear],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 2
+                )
+                .blendMode(.screen)
+                .opacity(0.9)
+
+            // Top-left gloss
+            Circle()
+                .fill(LinearGradient(colors: [Color.white.opacity(0.35), Color.clear],
+                                      startPoint: .topLeading, endPoint: .center))
+                .blur(radius: 1.2)
+                .opacity(0.9)
+
+            // Bottom shading
+            Circle()
+                .fill(LinearGradient(colors: [Color.clear, Color.black.opacity(0.25)],
+                                      startPoint: .top, endPoint: .bottom))
+                .blendMode(.multiply)
+                .opacity(0.8)
+
+            // Small glint
+            Circle()
+                .fill(Color.white.opacity(0.9))
+                .frame(width: 8, height: 8)
+                .offset(x: -10, y: -10)
+                .blur(radius: 0.6)
+        }
+        .contentShape(Circle())
     }
 }
 
